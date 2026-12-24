@@ -1,0 +1,1232 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://stemsight.dev/schema/scene/1.0.0.json",
+ "title": "AudioSceneGraph",
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "schema_version",
+  "project_id",
+  "meta",
+  "beat_grid",
+  "timeline_sections",
+  "tracks",
+  "residual_audit",
+  "provenance",
+  "diagnostics"
+ ],
+ "properties": {
+  "schema_version": {
+   "const": "1.0.0"
+  },
+  "project_id": {
+   "type": "string",
+   "pattern": "^[a-z0-9][a-z0-9_-]{2,63}$"
+  },
+  "meta": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "original_audio_path",
+    "original_sha256",
+    "duration_sec",
+    "duration_samples",
+    "sample_rate",
+    "channels",
+    "bpm",
+    "bpm_confidence",
+    "time_signature",
+    "key",
+    "integrated_lufs",
+    "true_peak_dbtp",
+    "noise_floor_dbfs",
+    "capture_source",
+    "created_at",
+    "revision_id",
+    "refinement_status",
+    "locked_until_sample"
+   ],
+   "properties": {
+    "original_audio_path": {
+     "type": "string"
+    },
+    "original_sha256": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "pattern": "^[a-f0-9]{64}$",
+     "description": "Null while recording"
+    },
+    "duration_sec": {
+     "type": "number",
+     "minimum": 0
+    },
+    "duration_samples": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "sample_rate": {
+     "type": "integer",
+     "minimum": 8000,
+     "maximum": 192000
+    },
+    "channels": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "bpm": {
+     "type": [
+      "number",
+      "null"
+     ],
+     "exclusiveMinimum": 0,
+     "description": "Median tempo; null if there is no steady pulse"
+    },
+    "bpm_confidence": {
+     "$ref": "#/$defs/confidence"
+    },
+    "time_signature": {
+     "type": [
+      "object",
+      "null"
+     ],
+     "additionalProperties": false,
+     "required": [
+      "numerator",
+      "denominator",
+      "confidence"
+     ],
+     "properties": {
+      "numerator": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 32
+      },
+      "denominator": {
+       "enum": [
+        1,
+        2,
+        4,
+        8,
+        16,
+        32
+       ]
+      },
+      "confidence": {
+       "$ref": "#/$defs/confidence"
+      }
+     }
+    },
+    "key": {
+     "type": [
+      "object",
+      "null"
+     ],
+     "additionalProperties": false,
+     "required": [
+      "tonic",
+      "mode",
+      "confidence"
+     ],
+     "properties": {
+      "tonic": {
+       "$ref": "#/$defs/pitch_class"
+      },
+      "mode": {
+       "enum": [
+        "major",
+        "minor"
+       ]
+      },
+      "confidence": {
+       "$ref": "#/$defs/confidence"
+      }
+     }
+    },
+    "integrated_lufs": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "true_peak_dbtp": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "noise_floor_dbfs": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "capture_source": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "kind",
+      "name",
+      "codec"
+     ],
+     "properties": {
+      "kind": {
+       "enum": [
+        "microphone",
+        "file"
+       ]
+      },
+      "name": {
+       "type": "string"
+      },
+      "codec": {
+       "type": [
+        "string",
+        "null"
+       ]
+      }
+     }
+    },
+    "created_at": {
+     "type": "string",
+     "format": "date-time"
+    },
+    "revision_id": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "refinement_status": {
+     "enum": [
+      "draft",
+      "refining",
+      "locked"
+     ]
+    },
+    "locked_until_sample": {
+     "type": "integer",
+     "minimum": 0
+    }
+   }
+  },
+  "beat_grid": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "sample",
+     "bar",
+     "beat",
+     "local_bpm",
+     "confidence"
+    ],
+    "properties": {
+     "sample": {
+      "type": "integer",
+      "minimum": 0
+     },
+     "bar": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "0 is a pickup bar"
+     },
+     "beat": {
+      "type": "integer",
+      "minimum": 1
+     },
+     "local_bpm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+     },
+     "confidence": {
+      "$ref": "#/$defs/confidence"
+     }
+    }
+   }
+  },
+  "timeline_sections": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "id",
+     "group",
+     "label",
+     "start_sample",
+     "end_sample",
+     "start_sec",
+     "end_sec",
+     "bar_start",
+     "bar_end",
+     "confidence"
+    ],
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "group": {
+      "type": "string"
+     },
+     "label": {
+      "enum": [
+       "intro",
+       "verse",
+       "pre_chorus",
+       "chorus",
+       "bridge",
+       "breakdown",
+       "drop",
+       "solo",
+       "outro",
+       "silence",
+       "unknown"
+      ]
+     },
+     "start_sample": {
+      "type": "integer",
+      "minimum": 0
+     },
+     "end_sample": {
+      "type": "integer",
+      "minimum": 0
+     },
+     "start_sec": {
+      "type": "number",
+      "minimum": 0
+     },
+     "end_sec": {
+      "type": "number",
+      "minimum": 0
+     },
+     "bar_start": {
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "bar_end": {
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "confidence": {
+      "$ref": "#/$defs/confidence"
+     }
+    }
+   }
+  },
+  "tracks": {
+   "type": "array",
+   "items": {
+    "$ref": "#/$defs/track"
+   },
+   "minItems": 1,
+   "contains": {
+    "type": "object",
+    "properties": {
+     "role": {
+      "const": "residual"
+     }
+    },
+    "required": [
+     "role"
+    ]
+   },
+   "minContains": 1,
+   "maxContains": 1
+  },
+  "residual_audit": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "mix_energy",
+    "named_tracks_pct",
+    "residual_pct",
+    "residual_to_mix_db",
+    "per_track",
+    "null_test",
+    "event_coverage_pct",
+    "significant_residual_regions"
+   ],
+   "properties": {
+    "mix_energy": {
+     "type": "number",
+     "minimum": 0
+    },
+    "named_tracks_pct": {
+     "type": [
+      "number",
+      "null"
+     ],
+     "description": "Null for digital silence"
+    },
+    "residual_pct": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "residual_to_mix_db": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "per_track": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "track",
+       "energy",
+       "projection_pct",
+       "event_coverage_pct"
+      ],
+      "properties": {
+       "track": {
+        "type": "string"
+       },
+       "energy": {
+        "type": "number",
+        "minimum": 0
+       },
+       "projection_pct": {
+        "type": [
+         "number",
+         "null"
+        ]
+       },
+       "event_coverage_pct": {
+        "type": [
+         "number",
+         "null"
+        ],
+        "minimum": 0,
+        "maximum": 100
+       }
+      }
+     }
+    },
+    "null_test": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "peak_error",
+      "tolerance",
+      "passed"
+     ],
+     "properties": {
+      "peak_error": {
+       "type": "number",
+       "minimum": 0
+      },
+      "tolerance": {
+       "type": "number",
+       "exclusiveMinimum": 0
+      },
+      "passed": {
+       "type": "boolean"
+      }
+     }
+    },
+    "event_coverage_pct": {
+     "type": [
+      "number",
+      "null"
+     ],
+     "minimum": 0,
+     "maximum": 100
+    },
+    "significant_residual_regions": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "start_sample",
+       "end_sample",
+       "level_dbfs",
+       "event_id"
+      ],
+      "properties": {
+       "start_sample": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "end_sample": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "level_dbfs": {
+        "type": "number"
+       },
+       "event_id": {
+        "type": "string"
+       }
+      }
+     }
+    }
+   }
+  },
+  "provenance": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "app_version",
+    "device",
+    "quality",
+    "components"
+   ],
+   "properties": {
+    "app_version": {
+     "type": "string"
+    },
+    "device": {
+     "enum": [
+      "cpu",
+      "mps",
+      "cuda"
+     ]
+    },
+    "quality": {
+     "enum": [
+      "fast",
+      "deep"
+     ]
+    },
+    "components": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "id",
+       "version",
+       "weights_sha256",
+       "weights_license"
+      ],
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "version": {
+        "type": "string"
+       },
+       "weights_sha256": {
+        "type": [
+         "string",
+         "null"
+        ],
+        "pattern": "^[a-f0-9]{64}$"
+       },
+       "weights_license": {
+        "type": [
+         "string",
+         "null"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "diagnostics": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "severity",
+     "code",
+     "stage",
+     "message",
+     "start_sample",
+     "end_sample"
+    ],
+    "properties": {
+     "severity": {
+      "enum": [
+       "info",
+       "warning",
+       "error"
+      ]
+     },
+     "code": {
+      "type": "string",
+      "pattern": "^[A-Z][A-Z0-9_]+$"
+     },
+     "stage": {
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     },
+     "start_sample": {
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "end_sample": {
+      "type": [
+       "integer",
+       "null"
+      ]
+     }
+    }
+   }
+  }
+ },
+ "$defs": {
+  "confidence": {
+   "type": "number",
+   "minimum": 0,
+   "maximum": 1
+  },
+  "pitch_class": {
+   "enum": [
+    "C",
+    "C#",
+    "D",
+    "D#",
+    "E",
+    "F",
+    "F#",
+    "G",
+    "G#",
+    "A",
+    "A#",
+    "B"
+   ]
+  },
+  "measure": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "value",
+    "confidence"
+   ],
+   "properties": {
+    "value": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "confidence": {
+     "$ref": "#/$defs/confidence"
+    }
+   }
+  },
+  "tag": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "label",
+    "confidence",
+    "source"
+   ],
+   "properties": {
+    "label": {
+     "type": "string"
+    },
+    "confidence": {
+     "$ref": "#/$defs/confidence"
+    },
+    "source": {
+     "type": "string"
+    }
+   }
+  },
+  "word": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "text",
+    "start_sample",
+    "end_sample",
+    "start_sec",
+    "end_sec",
+    "timing",
+    "confidence",
+    "emphasis"
+   ],
+   "properties": {
+    "text": {
+     "type": "string",
+     "minLength": 1
+    },
+    "start_sample": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "end_sample": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "start_sec": {
+     "type": "number",
+     "minimum": 0
+    },
+    "end_sec": {
+     "type": "number",
+     "minimum": 0
+    },
+    "timing": {
+     "enum": [
+      "model",
+      "estimated"
+     ]
+    },
+    "confidence": {
+     "$ref": "#/$defs/confidence"
+    },
+    "emphasis": {
+     "$ref": "#/$defs/measure"
+    }
+   }
+  },
+  "prosody": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "rms_contour",
+    "pitch_median_hz",
+    "pitch_slope_st_per_sec",
+    "pitch_range_st",
+    "voiced_ratio",
+    "speaking_rate_wpm",
+    "syllable_rate_hz"
+   ],
+   "properties": {
+    "rms_contour": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "hop_sec",
+      "values_dbfs"
+     ],
+     "properties": {
+      "hop_sec": {
+       "type": "number",
+       "exclusiveMinimum": 0
+      },
+      "values_dbfs": {
+       "type": "array",
+       "items": {
+        "type": "number"
+       }
+      }
+     }
+    },
+    "pitch_median_hz": {
+     "$ref": "#/$defs/measure"
+    },
+    "pitch_slope_st_per_sec": {
+     "$ref": "#/$defs/measure"
+    },
+    "pitch_range_st": {
+     "$ref": "#/$defs/measure"
+    },
+    "voiced_ratio": {
+     "$ref": "#/$defs/measure"
+    },
+    "speaking_rate_wpm": {
+     "$ref": "#/$defs/measure"
+    },
+    "syllable_rate_hz": {
+     "$ref": "#/$defs/measure"
+    }
+   }
+  },
+  "track": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "name",
+    "role",
+    "stem_audio_path",
+    "stem_method",
+    "midi_path",
+    "classification",
+    "fx_profile",
+    "events"
+   ],
+   "properties": {
+    "name": {
+     "type": "string",
+     "pattern": "^[a-z][a-z0-9_]*$"
+    },
+    "role": {
+     "enum": [
+      "drums",
+      "bass",
+      "chords_harmony",
+      "melody_lead",
+      "vocals",
+      "sfx_foley",
+      "residual"
+     ]
+    },
+    "stem_audio_path": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "description": "Null only in Pass A drafts"
+    },
+    "stem_method": {
+     "enum": [
+      "pending",
+      "neural",
+      "dsp",
+      "derived_mask",
+      "residual"
+     ]
+    },
+    "midi_path": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "classification": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/tag"
+     }
+    },
+    "fx_profile": {
+     "type": [
+      "object",
+      "null"
+     ],
+     "additionalProperties": false,
+     "required": [
+      "integrated_lufs",
+      "rms_dbfs",
+      "crest_db",
+      "loudness_range_lu",
+      "rt60_sec",
+      "thd_ratio",
+      "spectral_centroid_hz",
+      "transient_sharpness",
+      "eq_balance",
+      "stereo_width",
+      "stereo_pan"
+     ],
+     "properties": {
+      "integrated_lufs": {
+       "$ref": "#/$defs/measure"
+      },
+      "rms_dbfs": {
+       "$ref": "#/$defs/measure"
+      },
+      "crest_db": {
+       "$ref": "#/$defs/measure"
+      },
+      "loudness_range_lu": {
+       "$ref": "#/$defs/measure"
+      },
+      "rt60_sec": {
+       "$ref": "#/$defs/measure"
+      },
+      "thd_ratio": {
+       "$ref": "#/$defs/measure"
+      },
+      "spectral_centroid_hz": {
+       "$ref": "#/$defs/measure"
+      },
+      "transient_sharpness": {
+       "$ref": "#/$defs/measure"
+      },
+      "eq_balance": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "sub",
+        "low",
+        "mid",
+        "high"
+       ],
+       "properties": {
+        "sub": {
+         "$ref": "#/$defs/measure"
+        },
+        "low": {
+         "$ref": "#/$defs/measure"
+        },
+        "mid": {
+         "$ref": "#/$defs/measure"
+        },
+        "high": {
+         "$ref": "#/$defs/measure"
+        }
+       }
+      },
+      "stereo_width": {
+       "$ref": "#/$defs/measure"
+      },
+      "stereo_pan": {
+       "$ref": "#/$defs/measure"
+      }
+     }
+    },
+    "events": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/event"
+     }
+    }
+   }
+  },
+  "event": {
+   "type": "object",
+   "required": [
+    "id",
+    "type",
+    "start_sample",
+    "end_sample",
+    "start_sec",
+    "end_sec",
+    "position",
+    "confidence",
+    "status",
+    "source_pass",
+    "source",
+    "supersedes"
+   ],
+   "properties": {
+    "id": {
+     "type": "string",
+     "pattern": "^ev_[a-z0-9]{12}$"
+    },
+    "type": {
+     "enum": [
+      "note",
+      "chord",
+      "drum_hit",
+      "sfx",
+      "speech",
+      "unclassified"
+     ]
+    },
+    "start_sample": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "end_sample": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "start_sec": {
+     "type": "number",
+     "minimum": 0
+    },
+    "end_sec": {
+     "type": "number",
+     "minimum": 0
+    },
+    "position": {
+     "type": [
+      "object",
+      "null"
+     ],
+     "additionalProperties": false,
+     "required": [
+      "bar",
+      "beat",
+      "grid_offset_ms"
+     ],
+     "properties": {
+      "bar": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "beat": {
+       "type": "number",
+       "minimum": 1
+      },
+      "grid_offset_ms": {
+       "type": "number",
+       "description": "Raw time minus grid time"
+      }
+     }
+    },
+    "confidence": {
+     "$ref": "#/$defs/confidence"
+    },
+    "status": {
+     "enum": [
+      "draft",
+      "refined",
+      "locked"
+     ]
+    },
+    "source_pass": {
+     "enum": [
+      "A",
+      "B"
+     ]
+    },
+    "source": {
+     "type": "string"
+    },
+    "supersedes": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    }
+   },
+   "oneOf": [
+    {
+     "properties": {
+      "type": {
+       "const": "note"
+      },
+      "midi_pitch": {
+       "type": "integer",
+       "minimum": 0,
+       "maximum": 127
+      },
+      "velocity": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 127
+      },
+      "pitch_bends": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "offset_sec",
+         "cents"
+        ],
+        "properties": {
+         "offset_sec": {
+          "type": "number",
+          "minimum": 0
+         },
+         "cents": {
+          "type": "number"
+         }
+        }
+       }
+      }
+     },
+     "required": [
+      "midi_pitch",
+      "velocity",
+      "pitch_bends"
+     ]
+    },
+    {
+     "properties": {
+      "type": {
+       "const": "chord"
+      },
+      "symbol": {
+       "type": "string"
+      },
+      "root": {
+       "anyOf": [
+        {
+         "$ref": "#/$defs/pitch_class"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "quality": {
+       "enum": [
+        "maj",
+        "min",
+        "7",
+        "maj7",
+        "min7",
+        "sus2",
+        "sus4",
+        "dim",
+        "aug",
+        "none"
+       ]
+      },
+      "bass": {
+       "anyOf": [
+        {
+         "$ref": "#/$defs/pitch_class"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
+     "required": [
+      "symbol",
+      "root",
+      "quality",
+      "bass"
+     ]
+    },
+    {
+     "properties": {
+      "type": {
+       "const": "drum_hit"
+      },
+      "drum": {
+       "enum": [
+        "kick",
+        "snare",
+        "hihat",
+        "tom",
+        "cymbal",
+        "other"
+       ]
+      },
+      "velocity": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 127
+      }
+     },
+     "required": [
+      "drum",
+      "velocity"
+     ]
+    },
+    {
+     "properties": {
+      "type": {
+       "const": "sfx"
+      },
+      "tags": {
+       "type": "array",
+       "items": {
+        "$ref": "#/$defs/tag"
+       },
+       "minItems": 1
+      },
+      "level_dbfs": {
+       "type": "number"
+      }
+     },
+     "required": [
+      "tags",
+      "level_dbfs"
+     ]
+    },
+    {
+     "properties": {
+      "type": {
+       "const": "speech"
+      },
+      "text": {
+       "type": "string",
+       "minLength": 1
+      },
+      "language": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "is_final": {
+       "type": "boolean"
+      },
+      "voice_mode": {
+       "enum": [
+        "spoken",
+        "sung",
+        "mixed",
+        "unknown"
+       ]
+      },
+      "voice_mode_confidence": {
+       "$ref": "#/$defs/confidence"
+      },
+      "speaker_id": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "transcribed_from": {
+       "enum": [
+        "mix",
+        "vocals_stem"
+       ]
+      },
+      "words": {
+       "type": "array",
+       "items": {
+        "$ref": "#/$defs/word"
+       }
+      },
+      "prosody": {
+       "anyOf": [
+        {
+         "$ref": "#/$defs/prosody"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
+     "required": [
+      "text",
+      "language",
+      "is_final",
+      "voice_mode",
+      "voice_mode_confidence",
+      "speaker_id",
+      "transcribed_from",
+      "words",
+      "prosody"
+     ]
+    },
+    {
+     "properties": {
+      "type": {
+       "const": "unclassified"
+      },
+      "reason": {
+       "enum": [
+        "significant_residual",
+        "uncovered_stem_energy",
+        "low_confidence"
+       ]
+      },
+      "level_dbfs": {
+       "type": "number"
+      },
+      "spectral_centroid_hz": {
+       "type": "number"
+      },
+      "nearest_tags": {
+       "type": "array",
+       "items": {
+        "$ref": "#/$defs/tag"
+       }
+      }
+     },
+     "required": [
+      "reason",
+      "level_dbfs",
+      "spectral_centroid_hz",
+      "nearest_tags"
+     ]
+    }
+   ],
+   "unevaluatedProperties": false
+  }
+ }
+}
