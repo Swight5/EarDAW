@@ -1,0 +1,80 @@
+import av
+import numpy as np
+import pytest
+import soundfile as sf
+
+from stemsight.ingest import AudioFileError, load_audio
+from tests.synth.audio import SR, click_track, stereo
+
+CLICKS, BEATS = click_track(120, 4)
+X = stereo(CLICKS)
+
+
+def first_click(x, sr):
+    return int(np.argmax(np.abs(x[0]) > 0.2)) / sr
+
+
+@pytest.mark.parametrize("ext, subtype", [("wav", "PCM_16"), ("wav", "PCM_24"), ("wav", "FLOAT"), ("flac", "PCM_24")])
+@pytest.mark.parametrize("sr", [44100, 48000])
+def test_lossless_formats_keep_rate_shape_and_samples(tmp_path, ext, subtype, sr):
+    p = tmp_path / f"a.{ext}"
+    sf.write(p, X.T, sr, subtype=subtype)
+    a = load_audio(p)
+    assert a.sample_rate == sr and a.samples.dtype == np.float32 and a.samples.shape == X.shape
+    assert np.max(np.abs(a.samples - X)) < 2**-14
+
+
+def test_float_overs_are_not_clipped(tmp_path):
+    p = tmp_path / "hot.wav"
+    sf.write(p, (X * 1.8).T, SR, subtype="FLOAT")
+    assert load_audio(p).samples.max() > 1.2
+
+
+@pytest.mark.parametrize("ext, fmt, sub", [("mp3", "MP3", "MPEG_LAYER_III"), ("ogg", "OGG", "VORBIS")])
+def test_lossy_formats_stay_time_aligned(tmp_path, ext, fmt, sub):
+    p = tmp_path / f"a.{ext}"
+    sf.write(p, X.T, SR, format=fmt, subtype=sub)
+    a = load_audio(p)
+    assert abs(first_click(a.samples, SR) - 0.1) < 0.005
+    assert abs(a.samples.shape[1] / SR - 4) < 0.06
+
+
+def test_m4a_decodes_without_a_system_ffmpeg_and_stays_aligned(tmp_path, monkeypatch):
+    monkeypatch.setenv("PATH", "")
+    p = tmp_path / "a.m4a"
+    with av.open(str(p), "w") as c:
+        s = c.add_stream("aac", rate=SR, layout="stereo")
+        for i in range(0, X.shape[1], 1024):
+            f = av.AudioFrame.from_ndarray(np.ascontiguousarray(X[:, i : i + 1024]), format="fltp", layout="stereo")
+            f.sample_rate, f.pts = SR, i
+            c.mux(s.encode(f))
+        c.mux(s.encode(None))
+    a = load_audio(p)
+    assert a.codec == "aac" and a.samples.shape[0] == 2 and a.sample_rate == SR
+    assert abs(first_click(a.samples, SR) - 0.1) < 0.005
+
+
+def test_mono_stays_mono(tmp_path):
+    sf.write(tmp_path / "m.wav", CLICKS, SR)
+    assert load_audio(tmp_path / "m.wav").samples.shape[0] == 1
+
+
+def test_non_finite_samples_are_zeroed_and_reported(tmp_path):
+    x = X.copy()
+    x[0, 100:110] = np.nan
+    sf.write(tmp_path / "n.wav", x.T, SR, subtype="FLOAT")
+    a = load_audio(tmp_path / "n.wav")
+    assert np.isfinite(a.samples).all() and "10 non-finite" in a.notes[0]
+
+
+def test_clear_errors(tmp_path):
+    with pytest.raises(AudioFileError, match="does not exist"):
+        load_audio(tmp_path / "missing.wav")
+    (tmp_path / "junk.wav").write_bytes(b"not audio at all")
+    with pytest.raises(AudioFileError, match="junk.wav"):
+        load_audio(tmp_path / "junk.wav")
+    sf.write(tmp_path / "empty.wav", np.zeros((0, 2)), SR)
+    with pytest.raises(AudioFileError, match="no audio"):
+        load_audio(tmp_path / "empty.wav")
+    with pytest.raises(AudioFileError, match="folder"):
+        load_audio(tmp_path)

@@ -1,0 +1,4 @@
+[plugin]
+id = "dsp_hpss"
+class = "DspHpss"
+summary = "Fast separation with no model: drums, bass and everything else"

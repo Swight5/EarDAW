@@ -1,0 +1,4 @@
+[plugin]
+id = "spectral_rules"
+class = "SpectralRules"
+summary = "Names a sound by its shape: impact, tone, hiss, rumble or noise"

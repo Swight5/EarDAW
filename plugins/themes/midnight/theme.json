@@ -1,0 +1,17 @@
+{
+  "name": "Midnight",
+  "colors": {
+    "background": "#0a0b0f",
+    "surface": "#13151c",
+    "text": "#e8eaf2",
+    "muted": "#7b8194",
+    "accent": "#7c9cff",
+    "drums": "#ff8a5c",
+    "bass": "#ffc857",
+    "chords_harmony": "#6fd6a8",
+    "melody_lead": "#62c7ff",
+    "vocals": "#ff7eb6",
+    "sfx_foley": "#c39bff",
+    "residual": "#5b6072"
+  }
+}

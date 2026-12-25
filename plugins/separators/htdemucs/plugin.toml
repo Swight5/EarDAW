@@ -1,0 +1,4 @@
+[plugin]
+id = "htdemucs"
+class = "HTDemucs"
+summary = "HTDemucs v4: drums, bass, vocals and other"

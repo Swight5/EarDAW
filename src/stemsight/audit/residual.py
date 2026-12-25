@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-TOLERANCE = 2.0**-22  # about -132 dBFS
+TOLERANCE = 2.0**-22  # about -132 dBFS, for audio within full scale
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,9 +43,12 @@ def compute_residual(mix: np.ndarray, stems: Mapping[str, np.ndarray]) -> np.nda
 
 
 def null_test(mix: np.ndarray, stems: Mapping[str, np.ndarray], residual: np.ndarray) -> NullTest:
+    """Float32 precision is relative, so the tolerance grows with audio hotter than full scale."""
     err = mix.astype(np.float64) - _sum(mix, {**stems, "\0residual": residual})
     peak = float(np.max(np.abs(err))) if err.size else 0.0
-    return NullTest(peak, TOLERANCE, peak <= TOLERANCE)
+    loudest = max((float(np.max(np.abs(x))) for x in (mix, residual) if x.size), default=0.0)
+    tolerance = TOLERANCE * max(1.0, loudest)
+    return NullTest(peak, tolerance, peak <= tolerance)
 
 
 def energy_shares(mix: np.ndarray, stems: Mapping[str, np.ndarray], residual: np.ndarray) -> EnergyShares:

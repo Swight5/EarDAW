@@ -69,3 +69,11 @@ def test_non_finite_stem_is_rejected():
     s[0, 5] = np.nan
     with pytest.raises(ValueError, match="finite"):
         compute_residual(_noise(2), {"bad": s})
+
+
+def test_tolerance_is_absolute_within_full_scale_and_relative_above_it():
+    quiet = np.clip(_noise(8), -0.99, 0.99)
+    assert null_test(quiet, {}, compute_residual(quiet, {})).tolerance == TOLERANCE
+    hot = _noise(8) * np.float32(30000)  # float WAV written at integer scale
+    s = {"a": _noise(9) * np.float32(30000)}
+    assert null_test(hot, s, compute_residual(hot, s)).passed

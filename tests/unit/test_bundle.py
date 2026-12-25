@@ -1,0 +1,106 @@
+import json
+
+import numpy as np
+import pytest
+
+from stemsight.project import BundleError, ProjectReader, ProjectWriter
+from tests.unit.factories import minimal_scene
+
+X = (np.random.default_rng(0).standard_normal((2, 88200)) * 1.5).astype(np.float32)
+
+
+def write(path, overwrite=False, scale=0.7):
+    w = ProjectWriter(path, overwrite=overwrite)
+    with w:
+        s = minimal_scene()
+        drums = X * np.float32(scale)
+        s.meta.original_sha256 = w.write_audio("original.wav", X, 44100)
+        w.write_audio("stems/drums.wav", drums, 44100)
+        w.write_audio("stems/residual.wav", (X.astype(np.float64) - drums).astype(np.float32), 44100)
+        w.publish(s)
+    return s
+
+
+def test_audio_round_trips_bit_exactly_even_above_full_scale(tmp_path):
+    write(tmp_path / "a.stemsight")
+    r = ProjectReader(tmp_path / "a.stemsight")
+    np.testing.assert_array_equal(r.original().samples, X)
+    assert r.audio("drums").samples.dtype == np.float32
+    assert r.verify() == []
+
+
+def test_writing_twice_gives_identical_bytes(tmp_path):
+    for n in "ab":
+        write(tmp_path / n)
+    for f in ("original.wav", "stems/drums.wav", "scene.json"):
+        assert (tmp_path / "a" / f).read_bytes() == (tmp_path / "b" / f).read_bytes()
+
+
+def test_a_crash_leaves_no_half_written_project(tmp_path):
+    with pytest.raises(RuntimeError), ProjectWriter(tmp_path / "a") as w:
+        w.write_audio("original.wav", X, 44100)
+        raise RuntimeError("power cut")
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_existing_project_is_kept_unless_overwrite(tmp_path):
+    write(tmp_path / "a")
+    with pytest.raises(BundleError, match="exists"):
+        write(tmp_path / "a")
+    write(tmp_path / "a", overwrite=True, scale=0.2)
+    assert ProjectReader(tmp_path / "a").verify() == []
+    assert [p.name for p in tmp_path.iterdir()] == ["a"]
+
+
+def test_overwrite_refuses_a_folder_that_is_not_ours(tmp_path):
+    (tmp_path / "photos").mkdir()
+    (tmp_path / "photos" / "cat.jpg").write_text("x")
+    with pytest.raises(BundleError, match="not a StemSight project"):
+        write(tmp_path / "photos", overwrite=True)
+    assert (tmp_path / "photos" / "cat.jpg").read_text() == "x"
+
+
+def test_tampered_stem_is_caught(tmp_path):
+    write(tmp_path / "a")
+    w = ProjectWriter(tmp_path / "b")
+    with w:
+        w.write_audio("x.wav", X, 44100)
+        (tmp_path / "a" / "stems" / "drums.wav").write_bytes((w.root / "x.wav").read_bytes())
+    assert any("null test" in p for p in ProjectReader(tmp_path / "a").verify())
+
+
+def test_tampered_original_is_caught(tmp_path):
+    write(tmp_path / "a")
+    p = tmp_path / "a" / "original.wav"
+    b = bytearray(p.read_bytes())
+    b[5000] ^= 1
+    p.write_bytes(b)
+    assert any("original" in m for m in ProjectReader(tmp_path / "a").verify())
+
+
+@pytest.mark.parametrize("path", ["../outside.wav", "/etc/x.wav", "stems/../../x.wav"])
+def test_a_bundle_cannot_read_or_write_outside_itself(tmp_path, path):
+    with pytest.raises(BundleError, match="outside"), ProjectWriter(tmp_path / "w") as w:
+        w.write_audio(path, X, 44100)
+    write(tmp_path / "a")
+    f = tmp_path / "a" / "scene.json"
+    d = json.loads(f.read_text())
+    d["tracks"][0]["stem_audio_path"] = path
+    f.write_text(json.dumps(d))
+    with pytest.raises(BundleError):
+        ProjectReader(tmp_path / "a").audio("drums")
+
+
+def test_symlink_out_of_the_bundle_is_refused(tmp_path):
+    write(tmp_path / "a")
+    secret = tmp_path / "secret.wav"
+    secret.write_bytes(b"x")
+    (tmp_path / "a" / "stems" / "drums.wav").unlink()
+    (tmp_path / "a" / "stems" / "drums.wav").symlink_to(secret)
+    with pytest.raises(BundleError, match="outside"):
+        ProjectReader(tmp_path / "a").audio("drums")
+
+
+def test_opening_something_else_gives_a_clear_error(tmp_path):
+    with pytest.raises(BundleError, match="not a StemSight project"):
+        ProjectReader(tmp_path)

@@ -1,0 +1,180 @@
+"""The .stemsight project folder: written to a temporary sibling, then swapped in whole."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import shutil
+import tempfile
+from functools import cached_property
+from pathlib import Path
+from types import TracebackType
+
+import numpy as np
+from scipy.io import wavfile
+
+from stemsight.audit.residual import null_test
+from stemsight.plugins import AudioBuffer
+from stemsight.schema import CritiqueReport, Scene, SceneInvalid, check_contract, validate_critique, validate_scene
+
+
+class BundleError(Exception):
+    pass
+
+
+def sha256_file(path: Path) -> str:
+    with open(path, "rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+
+def is_project(path: Path) -> bool:
+    try:
+        return "schema_version" in json.loads((path / "scene.json").read_text("utf-8"))
+    except (OSError, ValueError):
+        return False
+
+
+def _inside(root: Path, rel: str) -> Path:
+    p = (root / rel).resolve()
+    if not p.is_relative_to(root.resolve()):
+        raise BundleError(f"{rel!r} points outside the project")
+    return p
+
+
+def write_float_wav(path: Path, samples: np.ndarray, sample_rate: int) -> None:
+    """32-bit float WAV with no timestamp, so equal audio gives equal bytes."""
+    if samples.nbytes >= 2**32 - 4096:
+        raise BundleError(f"{path.name} would exceed the 4 GB WAV limit; split the recording")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    wavfile.write(path, sample_rate, np.ascontiguousarray(samples.T, dtype="<f4"))
+
+
+def read_float_wav(path: Path) -> tuple[np.ndarray, int]:
+    sr, x = wavfile.read(path)
+    if x.dtype != np.float32:
+        raise BundleError(f"{path.name} is not 32-bit float")
+    return np.ascontiguousarray(np.atleast_2d(x.T)), int(sr)
+
+
+class ProjectWriter:
+    def __init__(self, target: str | Path, overwrite: bool = False):
+        self.target = Path(target)
+        self.overwrite = overwrite
+        self.root = Path()
+        self._published = False
+
+    def __enter__(self) -> ProjectWriter:
+        if self.target.exists():
+            if not self.overwrite:
+                raise BundleError(f"{self.target} already exists; pass overwrite to replace it")
+            if not is_project(self.target):
+                raise BundleError(f"{self.target} is not a StemSight project, so it will not be replaced")
+        self.target.parent.mkdir(parents=True, exist_ok=True)
+        self.root = Path(tempfile.mkdtemp(prefix=f".{self.target.name}.", dir=self.target.parent))
+        return self
+
+    def __exit__(self, exc_type: type[BaseException] | None, exc: BaseException | None, tb: TracebackType | None) -> None:
+        if not self._published:
+            shutil.rmtree(self.root, ignore_errors=True)
+
+    def path(self, rel: str) -> Path:
+        p = _inside(self.root, rel)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        return p
+
+    def write_audio(self, rel: str, samples: np.ndarray, sample_rate: int) -> str:
+        p = self.path(rel)
+        write_float_wav(p, samples, sample_rate)
+        return sha256_file(p)
+
+    def write_json(self, rel: str, data: object) -> None:
+        self.path(rel).write_text(json.dumps(data, indent=1, ensure_ascii=False) + "\n", "utf-8")
+
+    def append_revision(self, diff: dict[str, object]) -> None:
+        check_contract("revision", diff)
+        with open(self.path("revisions.jsonl"), "a", encoding="utf-8") as f:
+            f.write(json.dumps(diff, ensure_ascii=False) + "\n")
+
+    def publish(self, scene: Scene, critique: CritiqueReport | None = None) -> None:
+        """Validate everything from the files on disk, then swap the project in."""
+        validate_scene(scene)
+        self.write_json("scene.json", scene.model_dump(mode="json"))
+        if critique:
+            validate_critique(critique)
+            self.write_json("critique.json", critique.model_dump(mode="json"))
+        if problems := ProjectReader(self.root).verify():
+            raise BundleError("project not published: " + "; ".join(problems))
+        os.chmod(self.root, 0o755)
+        old = None
+        if self.target.exists():
+            old = Path(tempfile.mkdtemp(prefix=f".{self.target.name}.old.", dir=self.target.parent)) / "p"
+            os.rename(self.target, old)
+        try:
+            os.rename(self.root, self.target)
+        except OSError:
+            if old:
+                os.rename(old, self.target)
+            raise
+        self._published = True
+        if old:
+            shutil.rmtree(old.parent, ignore_errors=True)
+
+
+class ProjectReader:
+    def __init__(self, path: str | Path):
+        self.root = Path(path)
+        if not is_project(self.root):
+            raise BundleError(f"{path} is not a StemSight project")
+
+    @cached_property
+    def scene(self) -> Scene:
+        try:
+            scene = Scene.model_validate_json((self.root / "scene.json").read_text("utf-8"))
+            validate_scene(scene)
+        except (SceneInvalid, ValueError) as e:
+            raise BundleError(f"{self.root / 'scene.json'} is damaged: {e}") from e
+        return scene
+
+    @cached_property
+    def critique(self) -> CritiqueReport | None:
+        p = self.root / "critique.json"
+        return CritiqueReport.model_validate_json(p.read_text("utf-8")) if p.exists() else None
+
+    def revisions(self) -> list[dict[str, object]]:
+        p = self.root / "revisions.jsonl"
+        return [json.loads(line) for line in p.read_text("utf-8").splitlines() if line] if p.exists() else []
+
+    def file(self, rel: str) -> Path:
+        p = _inside(self.root, rel)
+        if not p.is_file():
+            raise BundleError(f"{rel} is missing from the project")
+        return p
+
+    def _read(self, rel: str) -> AudioBuffer:
+        x, sr = read_float_wav(self.file(rel))
+        return AudioBuffer(x, sr)
+
+    def original(self) -> AudioBuffer:
+        return self._read(self.scene.meta.original_audio_path)
+
+    def audio(self, track_name: str) -> AudioBuffer:
+        rel = self.scene.track(track_name).stem_audio_path
+        if rel is None:
+            raise BundleError(f"track {track_name!r} has no audio yet")
+        return self._read(rel)
+
+    def verify(self) -> list[str]:
+        """Recheck the residual rule and the original's hash from the files themselves."""
+        problems = []
+        meta = self.scene.meta
+        original = self.file(meta.original_audio_path)
+        if meta.original_sha256 and sha256_file(original) != meta.original_sha256:
+            problems.append("the original audio changed since analysis")
+        mix = self.original()
+        parts = {t.name: self.audio(t.name).samples for t in self.scene.tracks if t.stem_audio_path}
+        residual = parts.pop(next(t.name for t in self.scene.tracks if t.role == "residual"))
+        test = null_test(mix.samples, parts, residual)
+        if not test.passed:
+            problems.append(f"null test failed: peak error {test.peak_error:.3g}, allowed {test.tolerance:.3g}")
+        return problems

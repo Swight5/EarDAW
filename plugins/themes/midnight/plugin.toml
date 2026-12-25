@@ -1,0 +1,5 @@
+[plugin]
+id = "midnight"
+version = "1.0.0"
+license = "MIT"
+summary = "Obsidian dark studio"
