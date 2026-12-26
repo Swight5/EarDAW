@@ -7,6 +7,7 @@ from collections import defaultdict
 import numpy as np
 
 from stemsight.models import tagger
+from stemsight.models.labels import WHO
 from stemsight.plugins import AudioBuffer, ClassifierPlugin, PluginContext, PluginUnavailable
 from stemsight.plugins.registry import Registry
 from stemsight.schema import Diagnostic, Severity, Tag
@@ -68,7 +69,10 @@ class Namer:
                 weight: dict[str, float] = defaultdict(float)
                 for s in plugin.classify(AudioBuffer(clip, sr), self.ctx):
                     weight[s.label] += s.confidence * (s.end_sample - s.start_sample) / n
-                found = [Tag(label=k, confidence=round(min(1.0, v), 3), source=plugin.id) for k, v in weight.items()]
+                best: dict[str, float] = defaultdict(float)
+                for label, v in weight.items():
+                    best[WHO.get(label, label)] = max(best[WHO.get(label, label)], v)
+                found = [Tag(label=k, confidence=round(min(1.0, v), 3), source=plugin.id) for k, v in best.items()]
             except Exception as e:
                 self._note("warning", "CLASSIFIER_FAILED", f"{plugin.id} crashed: {type(e).__name__}: {e}")
                 self.active.remove(plugin)

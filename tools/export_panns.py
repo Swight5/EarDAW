@@ -7,7 +7,7 @@
     uv run tools/export_panns.py MobileNetV2_mAP=0.383.pth class_labels_indices.csv
 
 Checkpoint: https://zenodo.org/records/3987831 (Qiuqiang Kong et al., CC BY 4.0).
-Labels: AudioSet ontology (Google, CC BY 4.0).
+Labels: `class_labels_indices.csv` of the AudioSet dataset (Google, CC BY 4.0). Its names come from the AudioSet ontology (CC BY-SA 4.0).
 The network below follows the authors' MIT-licensed code, https://github.com/qiuqiangkong/audioset_tagging_cnn.
 """
 

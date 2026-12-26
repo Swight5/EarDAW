@@ -5,7 +5,7 @@ description = "Structured hearing for AI agents: audio in, a queryable, fully ac
 readme = "README.md"
 requires-python = ">=3.11,<3.14"
 license = "MIT"
-license-files = ["LICENSE", "NOTICE"]
+license-files = ["LICENSE", "NOTICE", "THIRD_PARTY_LICENSES.md"]
 dependencies = [
   "numpy>=2.0",
   "scipy>=1.13",

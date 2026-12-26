@@ -29,6 +29,7 @@ from stemsight.dsp.rhythm import BeatTrack, build_grid, track_beats_dsp, track_b
 from stemsight.dsp.structure import find_sections
 from stemsight.models import tagger
 from stemsight.models.basic_pitch import NoteActivity, note_activity
+from stemsight.models.labels import WHO
 from stemsight.models.runtime import BUNDLED
 from stemsight.models.weights import (
     MANIFEST,
@@ -441,7 +442,8 @@ class _Analyzer:
             near = np.abs(content.starts + 1.0 - (start + end) / 2) <= 1.0 + (end - start) / 2
             scores = (content.scores[near] if near.any() else content.scores).max(0)
             best = max(tagger.GROUPS["voice"], key=lambda i: scores[i])
-            tag = Tag(label=tagger.LABELS[best], confidence=round(float(scores[best]), 3), source="panns")
+            label = WHO.get(tagger.LABELS[best], tagger.LABELS[best])
+            tag = Tag(label=label, confidence=round(float(scores[best]), 3), source="panns")
             placed.append(sfx_event(clock, name, start, end, [tag], _level(self.mix[:, a:b]), "voice_detector"))
         self.events[name] += placed
         over_music = [e for e in placed if content.is_musical((e.start_sec + e.end_sec) / 2)]

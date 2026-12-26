@@ -341,7 +341,7 @@ def verify(project: Project) -> None:
     if problems:
         _fail("; ".join(problems))
     n = sum(t.stem_audio_path is not None for t in opened.scene.tracks) - 1
-    typer.echo(f"ok: {n} tracks and the residual add up to the original; the largest error is {test.peak_error:.1e} (allowed {test.tolerance:.1e})")
+    typer.echo(f"ok: {n} track{'s' * (n != 1)} and the residual add up to the original; the largest error is {test.peak_error:.1e} (allowed {test.tolerance:.1e})")
 
 
 @plugins_app.command("list")

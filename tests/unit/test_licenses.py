@@ -52,3 +52,17 @@ def test_no_core_package_is_under_the_gpl(core):
 def test_no_core_wheel_hides_a_gpl_library(core):
     hidden = {n: sorted({Path(str(f)).name for f in d.files or [] if GPL_LIBRARIES.search(Path(str(f)).name)}) for n, d in core.items()}
     assert {n: files for n, files in hidden.items() if files} == {}
+
+
+def test_every_model_we_ship_or_download_is_listed_with_its_license():
+    from stemsight.models.runtime import BUNDLED, DATA
+    from stemsight.models.weights import MANIFEST, model_list
+
+    text = (ROOT / "THIRD_PARTY_LICENSES.md").read_text("utf-8")
+    assert {p.name for p in DATA.iterdir()} == {*BUNDLED, "audioset_labels.txt"}
+    assert [name for name in (*BUNDLED, "audioset_labels.txt") if f"`{name}`" not in text] == []
+    rows = {line.split("`")[1]: line for line in text.splitlines() if line.startswith("| `")}
+    for model in model_list(MANIFEST.values()):
+        assert (model.license or "not stated") in rows[model.name], model.name
+    assert "Copyright (c) 2026 Leon Lin" in text, "Earshot"
+    assert "THIRD_PARTY_LICENSES.md" in tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["license-files"]

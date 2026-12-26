@@ -10,3 +10,15 @@ GROUPS = {
     "music": [i for i in range(137, 283) if not 200 <= i <= 207],  # bells and chimes can be plain sounds
 }
 VAGUE = frozenset([*range(504, 513), 500, 518, 519, 524, 525, 526])  # "Sound effect", "Silence", "Echo"...
+# Who is speaking: a small tagger takes a person reading aloud for a machine, and guesses sex and age as readily.
+# Wrong guesses about people do harm, so StemSight reports what it heard and leaves out who it might be.
+WHO = {
+    "Male speech, man speaking": "Speech",
+    "Female speech, woman speaking": "Speech",
+    "Child speech, kid speaking": "Speech",
+    "Speech synthesizer": "Speech",
+    "Male singing": "Singing",
+    "Female singing": "Singing",
+    "Child singing": "Singing",
+    "Synthetic singing": "Singing",
+}

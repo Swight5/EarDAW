@@ -171,13 +171,15 @@ def test_deep_mode_hears_the_same_song_better(plugins, tune):
 
 class TestSpeech:
     @pytest.fixture(scope="class")
-    def talk(self):
+    @classmethod
+    def talk(cls):
         x = speech_at(TEXT, TIMES, 9.0)
         place(x, 0.6 * effect("burst"), 3.6)
         return stereo(x)
 
     @pytest.fixture(scope="class")
-    def talk_scene(self, talk, plugins):
+    @classmethod
+    def talk_scene(cls, talk, plugins):
         a = analyze_audio(talk, SR, Options(), plugins)
         if "ASR_UNAVAILABLE" in codes(a) and not events(a, "speech"):
             pytest.skip("needs a downloaded Whisper model")
@@ -208,7 +210,7 @@ class TestSpeech:
         a = analyze_audio(talk, SR, FAST, plugins)
         voices = [e for e in events(a, "sfx", "vocals")]
         assert voices and voices[0].start_sec == pytest.approx(1.0, abs=0.3)
-        assert {t.label for e in voices for t in e.tags} & {"Speech", "Speech synthesizer", "Male speech, man speaking", "Female speech, woman speaking"}
+        assert {t.label for e in voices for t in e.tags} == {"Speech"}, "what was heard, not who it might be"
 
 
 def test_speech_over_music_is_transcribed_from_the_mix(plugins):
