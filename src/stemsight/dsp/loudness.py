@@ -48,18 +48,31 @@ def loudness_range(x: np.ndarray, sr: int) -> float | None:
     return v if np.isfinite(v) else None
 
 
-def true_peak_dbtp(x: np.ndarray, sr: int, chunk_sec: float = 10.0) -> float | None:
-    """Peak of the 4x oversampled wave, in chunks that overlap so no edge is missed."""
+def true_peaks(x: np.ndarray, sr: int, hop: int, floor: float = 0.0) -> np.ndarray:
+    """Peak of the 4x oversampled wave in each block of `hop` samples.
+
+    Works in overlapping 10 s chunks so no edge is missed. A chunk whose samples all stay 3.5 dB below `floor`
+    keeps its sample peaks, because the wave between them cannot reach it.
+    """
+    blocks, edge = -(-x.shape[1] // hop), 256
+    out = np.zeros(blocks)
+    per = max(1, round(10 * sr / hop))
+    for i in range(0, blocks, per):
+        a, count = i * hop, min(per, blocks - i)
+        c = np.pad(x[:, max(0, a - edge) : a + count * hop + edge], ((0, 0), (max(0, edge - a), edge))).astype(np.float32)
+        own = np.abs(c[:, edge : edge + count * hop]).max(0)
+        out[i : i + count] = np.pad(own, (0, count * hop - len(own))).reshape(count, hop).max(1)
+        if out[i : i + count].max() * 1.5 > floor:
+            y = np.abs(soxr.resample(c.T, sr, 4 * sr, quality="HQ"))
+            y = np.reshape(y, (len(y), -1)).max(1)[4 * edge : 4 * (edge + count * hop)]
+            out[i : i + count] = np.maximum(out[i : i + count], np.pad(y, (0, 4 * count * hop - len(y))).reshape(count, 4 * hop).max(1))
+    return out
+
+
+def true_peak_dbtp(x: np.ndarray, sr: int) -> float | None:
     if not x.size or not np.any(x):
         return None
-    peak = float(np.max(np.abs(x)))
-    n, edge = int(chunk_sec * sr), 256
-    for s in range(0, x.shape[1], n):
-        c = x[:, max(0, s - edge) : s + n + edge]
-        if np.max(np.abs(c)) * 1.5 > peak:  # quieter chunks cannot raise the result
-            padded = np.pad(c, ((0, 0), (edge, edge))).astype(np.float32)
-            peak = max(peak, float(np.max(np.abs(soxr.resample(padded.T, sr, 4 * sr, quality="HQ")))))
-    return 2 * db(peak)
+    return 2 * db(float(true_peaks(x, sr, max(1, sr // 10), float(np.max(np.abs(x)))).max()))
 
 
 def rms_dbfs(x: np.ndarray) -> float | None:
