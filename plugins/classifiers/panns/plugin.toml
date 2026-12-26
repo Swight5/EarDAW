@@ -1,0 +1,4 @@
+[plugin]
+id = "panns"
+class = "Panns"
+summary = "Names everyday sounds with a small neural network (527 AudioSet labels)"
