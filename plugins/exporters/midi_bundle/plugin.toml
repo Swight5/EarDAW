@@ -1,0 +1,4 @@
+[plugin]
+id = "midi_bundle"
+class = "MidiBundle"
+summary = "One MIDI file with every track, plus one file per track"

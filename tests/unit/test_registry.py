@@ -113,6 +113,11 @@ def test_data_only_theme_needs_no_python(tmp_path):
     assert "accent" in find(tmp_path).problems[0].message
 
 
+def test_every_category_ships_a_working_example():
+    reg = discover(user_dir=None)
+    assert reg.problems == []
+    assert {k for k in KINDS if reg.list(k)} == set(KINDS)
+
 
 def test_api_version_is_declared():
     assert API_VERSION == "1"

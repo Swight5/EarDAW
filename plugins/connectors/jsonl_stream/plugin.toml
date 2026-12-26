@@ -1,0 +1,4 @@
+[plugin]
+id = "jsonl_stream"
+class = "JsonlStream"
+summary = "Writes every message of the service as one line of JSON"

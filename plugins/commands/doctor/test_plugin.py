@@ -1,0 +1,33 @@
+import json
+
+import pytest
+
+from stemsight.plugins.registry import PluginProblem, discover
+from stemsight.plugins.testing import CommandContract, load_plugin
+from stemsight.service import SceneService
+
+
+class TestPlugin(CommandContract):
+    plugin_cls = load_plugin(__file__)
+
+    @pytest.fixture
+    def service(self, tmp_path):
+        return SceneService(discover(entry_points=False, user_dir=None), tmp_path)
+
+    def test_it_reports_what_works_and_what_is_missing(self, plugin, service, capsys):
+        assert plugin.run([], service, service.context()) == 0
+        text = capsys.readouterr().out
+        assert text.startswith("StemSight ") and "Python 3." in text
+        assert "ok       fast analysis" in text and "not downloaded" in text and "whisper-base-ct2" in text
+        assert "license not stated" in text, "people should know before they download"
+
+    def test_a_broken_plugin_makes_it_fail(self, plugin, service, capsys):
+        service.registry.problems.append(PluginProblem("exporters", "/somewhere/bad", "SyntaxError: nope"))
+        assert plugin.run([], service, service.context()) == 1
+        text = capsys.readouterr().out
+        assert "problem" in text and "/somewhere/bad" in text and "nope" in text
+
+    def test_for_programs(self, plugin, service, capsys):
+        plugin.run(["--json"], service, service.context())
+        report = json.loads(capsys.readouterr().out)
+        assert report["ok"] is True and {c["name"] for c in report["checks"]} >= {"fast analysis", "deep analysis", "speech"}

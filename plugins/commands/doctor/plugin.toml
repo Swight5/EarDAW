@@ -1,0 +1,4 @@
+[plugin]
+id = "doctor"
+class = "Doctor"
+summary = "Shows what works on this computer and what is missing"

@@ -8,7 +8,7 @@ import os
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -86,6 +86,27 @@ def _sha(path: Path) -> str:
 def is_cached(weight: Weight, cache: Path | None = None) -> bool:
     p = (cache or default_cache()) / "weights" / weight.name
     return p.is_file() and p.stat().st_size == weight.size
+
+
+@dataclass(frozen=True, slots=True)
+class Model:
+    """What a person needs to know about a download. A model that consists of several files counts as one."""
+
+    name: str
+    size: int  # bytes
+    license: str | None
+    license_note: str
+    cached: bool
+
+
+def model_list(weights: Iterable[Weight], cache: Path | None = None) -> list[Model]:
+    groups: dict[str, list[Weight]] = {}
+    for w in weights:
+        groups.setdefault(w.name.split("/")[0], []).append(w)
+    return [
+        Model(name, sum(w.size for w in files), files[0].license, files[0].license_note, all(is_cached(w, cache) for w in files))
+        for name, files in groups.items()
+    ]
 
 
 def folder_files(name: str) -> list[Weight]:
