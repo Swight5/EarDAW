@@ -1,4 +1,6 @@
 """Writes tracks as MIDI. Tempo follows the detected beats, so notes keep their real time and bars line up."""
+# symusic builds its classes at run time, so type checkers cannot see their attributes.
+# pyright: reportAttributeAccessIssue=false
 
 from __future__ import annotations
 

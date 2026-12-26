@@ -51,6 +51,57 @@ def test_one_event_however_the_separator_splits_it(split):
     assert e.start == pytest.approx(9.3, abs=0.05)
 
 
+@pytest.mark.parametrize("name", ["burst", "laser", "boom"])
+def test_a_sound_striking_together_with_a_drum(name):
+    """The drum explains the jump in energy, unless we already know something else struck too."""
+    stems, mix, _ = with_effect(name, 9.0, split={"drums": 0.9, "other": 0.1})
+    (e,) = find_effects(stems, mix, SR, KNOWN, foreign=[9.0])
+    assert e.start == pytest.approx(9.0, abs=0.05)
+
+
+def test_rough_separation_creates_no_sounds_of_its_own(tmp_path):
+    """The fast separator spreads a kick up to 80 ms ahead of its attack."""
+    from stemsight.plugins import AudioBuffer, PluginContext
+    from stemsight.plugins.registry import discover
+
+    separator = discover(entry_points=False, user_dir=None).get("separators", "dsp_hpss")()
+    stems = {k: v.samples for k, v in separator.separate(AudioBuffer(SONG.audio, SR), PluginContext("cpu", tmp_path)).items()}
+    beats = [round(b * 0.5, 4) for b in range(32)]
+    assert [e for e in find_effects(stems, SONG.audio, SR, [t for t, _ in SONG.drums], notes=beats) if not e.tonal] == []
+
+
+def test_the_end_is_judged_only_where_the_sound_is():
+    """Bass that swells after a hiss, at the other end of the spectrum, does not make the hiss longer."""
+    stems, _, _ = with_effect("burst", 9.3)
+    t = np.arange(3 * SR) / SR
+    swell = 0.12 * np.sin(2 * np.pi * 55 * t) * np.minimum(1, t / 1.5)
+    for c in (0, 1):
+        place(stems["other"][c], swell, 9.35)
+    (e,) = [e for e in found(stems, sum(stems.values())) if not e.tonal]
+    assert (e.start, e.end) == (pytest.approx(9.3, abs=0.05), pytest.approx(9.7, abs=0.12))
+
+
+def test_a_faint_leak_of_the_music_is_not_an_effect():
+    """A stem that should be silent often holds a gated, faint copy of the rest."""
+    leak = np.zeros_like(SONG.audio)
+    for a in (3.2, 5.05, 7.3):
+        i, j = int(a * SR), int((a + 0.25) * SR)
+        leak[:, i:j] = 0.12 * SONG.stems["other"][:, i:j]
+    stems = {**{k: v.copy() for k, v in SONG.stems.items()}, "vocals": leak}
+    stems["other"] = stems["other"] - leak
+    assert found(stems, SONG.audio) == []
+
+
+def test_a_note_does_not_explain_a_noise():
+    """A rumble makes the transcriber hear sounding notes start again; those must not account for the rumble."""
+    stems, mix, _ = with_effect("boom", 6.8)
+    (e,) = find_effects(stems, mix, SR, KNOWN, notes=[6.81])
+    assert e.start == pytest.approx(6.8, abs=0.05)
+    drums = [t for t, _ in SONG.drums]
+    beats = [round(b * 0.5, 4) for b in range(32)]
+    assert find_effects(SONG.stems, SONG.audio, SR, drums, notes=beats) == []
+
+
 def test_quieter_effect():
     stems, mix, _ = with_effect("burst", 9.3, gain=0.35)
     assert [round(e.start, 1) for e in found(stems, mix)] == [9.3]

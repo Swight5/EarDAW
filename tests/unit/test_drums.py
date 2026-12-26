@@ -2,7 +2,16 @@ import numpy as np
 import pytest
 
 from stemsight.dsp.drums import classify_drums
-from tests.synth.audio import DRUMS, SR, drum_loop, drum_pattern, noise_burst, place, random_kit
+from tests.synth.audio import (
+    DRUMS,
+    SR,
+    drum_loop,
+    drum_pattern,
+    noise_burst,
+    note_sequence,
+    place,
+    random_kit,
+)
 from tests.synth.score import f1, macro_f1
 
 
@@ -57,6 +66,30 @@ def test_steady_noise_is_not_a_drum():
     x = np.zeros(3 * SR)
     place(x, noise_burst(0.8), 1.0)  # flat-topped, so it does not decay the way a struck object does
     assert [h.drum for h in classify_drums(x, SR) if h.drum != "other"] == []
+
+
+@pytest.mark.parametrize("seed", [3, 5, 7])
+def test_notes_leaking_into_the_drum_stem_are_not_hits(seed):
+    """Separation is never perfect. A hit must hold a fair share of what the whole mix does at that moment."""
+    drums, truth = drum_pattern(random_kit(seed), 110, 2, seed=seed)
+    beat = 60 / 110
+    bass = note_sequence([(0.1 + i * beat / 2, 0.45 * beat, 36 + 5 * (i % 3)) for i in range(16)], len(drums) / SR, amp=0.4)
+    leaky, mix = drums + 0.15 * bass, drums + bass
+    assert macro_f1([(h.time, h.drum) for h in classify_drums(leaky, SR, mix)], truth, 0.03) >= 0.90
+    extra = len(classify_drums(leaky, SR)) - len(classify_drums(leaky, SR, mix))
+    assert extra >= 3  # so this test really had something to reject
+
+
+def test_a_beat_with_no_rise_in_the_middle_of_the_spectrum():
+    """Found on a real recording: a kick and snare strike while a steady 200 Hz tone hides everything around it."""
+    t = np.arange(4 * SR) / SR
+    x = 0.5 * np.sin(2 * np.pi * 200 * t)
+    for i in range(4):
+        n = np.arange(int(0.2 * SR)) / SR
+        place(x, 0.5 * np.sin(2 * np.pi * 60 * n) * np.exp(-12 * n), 0.5 + i * 0.8)
+        place(x, 0.3 * noise_burst(0.12) * np.exp(-30 * np.arange(int(0.12 * SR)) / SR), 0.5 + i * 0.8)
+    kicks = [h for h in classify_drums(x, SR) if h.drum == "kick"]
+    assert len(kicks) == 4 and all(np.isfinite(h.confidence) for h in kicks)
 
 
 def test_silence_and_empty_audio():

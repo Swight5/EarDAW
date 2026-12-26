@@ -1,17 +1,18 @@
+import librosa
 import numpy as np
 import pytest
 
-from stemsight.dsp.blocks import process_blocks
+from stemsight.dsp.blocks import band_power
 
 
-@pytest.mark.parametrize("n", [1, 99, 100, 119, 120, 121, 200, 219, 220, 221, 500, 1007])
-def test_identity_filter_returns_the_input_for_any_length(n):
-    x = np.random.default_rng(n).standard_normal((2, n)).astype(np.float32)
-    np.testing.assert_allclose(process_blocks(x, lambda c, s: {"y": c}, 100, 20)["y"], x, atol=1e-6)
-
-
-def test_filter_receives_the_absolute_start():
-    x = np.arange(500, dtype=np.float32)[None]
-    process_blocks(x, lambda c, s: {"y": c * (c[0, 0] == s)}, 100, 20)
-    y = process_blocks(x, lambda c, s: {"y": c * float(c[0, 0] == s)}, 100, 20)["y"]
-    np.testing.assert_allclose(y, x, atol=1e-4)
+@pytest.mark.filterwarnings("ignore:n_fft")  # from the reference below
+@pytest.mark.parametrize("n", [0, 1, 700, 22050, 400_000])
+def test_band_power_in_blocks_equals_one_big_transform(n):
+    y = np.random.default_rng(0).standard_normal(n).astype(np.float32)
+    edges = [2, 10, 40, 41, 300]
+    got = band_power(y, 1024, 110, edges, block=512)
+    assert got.shape == (4, 1 + n // 110)
+    if n:
+        whole = np.abs(librosa.stft(y, n_fft=1024, hop_length=110)) ** 2
+        for i, (a, b) in enumerate(zip(edges[:-1], edges[1:], strict=True)):
+            assert np.allclose(got[i], whole[a:b].sum(0), rtol=1e-3, atol=1e-3)

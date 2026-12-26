@@ -104,12 +104,17 @@ def _tonal(y: np.ndarray, start: float, end: float, pitch: int) -> bool:
 
 
 def _join_repeats(segments: list[_Segment], y: np.ndarray) -> list[_Segment]:
-    """The network often re-triggers inside a low note. Keep a repeat only if the note really gets louder."""
+    """The network often re-triggers inside a low note. Keep a repeat only if the note really gets louder.
+
+    Nobody strikes the same note twice within 70 ms: there the first is only a hint of the second's attack.
+    """
     out: list[_Segment] = []
     latest: dict[int, _Segment] = {}
     for n in segments:
         m = latest.get(n.pitch)
-        if m and n.start - m.end <= 3 and not _struck(y, n.start, n.pitch, own_partials=True):
+        if m and n.start - m.start <= 6 and m.end - m.start <= 8:
+            m.start, m.end, m.onset, m.strength = n.start, max(m.end, n.end), max(m.onset, n.onset), n.strength
+        elif m and n.start - m.end <= 3 and not _struck(y, n.start, n.pitch, own_partials=True):
             m.strength = (m.strength * (m.end - m.start) + n.strength * (n.end - n.start)) / max(1, m.end - m.start + n.end - n.start)
             m.end = max(m.end, n.end)
         else:
@@ -241,6 +246,15 @@ def transcribe(x: np.ndarray, sr: int, low: int = 21, high: int = 108, activity:
             continue
         notes.append(Note(start, max(start + 0.03, s.end * FRAME_SEC), s.pitch, confidence=round(float(np.clip(max(s.onset, 0.5 * s.strength) * 0.5 + s.strength * 0.5, 0, 1)), 3)))
         paths.append(s.path)
+    kept: dict[int, int] = {}
+    for i in sorted(range(len(notes)), key=lambda i: notes[i].start):
+        j = kept.get(notes[i].pitch)
+        if j is not None and notes[i].start - notes[j].start < 0.07:  # the first was only a hint of this attack
+            notes[i].end = max(notes[i].end, notes[j].end)
+            notes[j].end = 0.0
+        kept[notes[i].pitch] = i
+    pairs = [(n, path) for n, path in zip(notes, paths, strict=True) if n.end > 0]
+    notes, paths = [n for n, _ in pairs], [path for _, path in pairs]
     levels = _levels(y, notes)
     for n, path, level in zip(notes, paths, levels, strict=True):
         n.velocity = int(np.clip(round(127 * 10 ** ((level - levels.max()) / 40)), 1, 127))

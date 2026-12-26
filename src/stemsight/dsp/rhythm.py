@@ -233,6 +233,14 @@ class BeatGrid:
             i, q = i + 1, q - 1
         return Position(bar=int(bars[i]), beat=float(numbers[i] + q), grid_offset_ms=round((sec - grid_time) * 1000, 3))
 
+    def off_grid(self, sec: float) -> float:
+        """Seconds to the nearest quarter or third of a beat, which covers straight, swung and triplet playing."""
+        t, _, _ = self._edges
+        i = int(np.clip(np.searchsorted(t, sec, "right") - 1, 0, len(t) - 2))
+        width = t[i + 1] - t[i]
+        phase = (sec - t[i]) / width
+        return float(min(abs(phase - round(phase * k) / k) for k in (4, 3)) * width)
+
     def bar_of(self, sample: int) -> int:
         t, bars, _ = self._edges
         return int(bars[int(np.clip(np.searchsorted(t, sample / self.sample_rate + 1e-4, "right") - 1, 0, len(t) - 1))])

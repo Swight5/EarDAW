@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-import librosa
 import numpy as np
 
 from stemsight.schema.models import Drum
 
+from .blocks import band_power
 from .onsets import attack_time, pick_peaks
 
 RATE = 44100
@@ -16,6 +16,8 @@ HOP = 220  # 5 ms
 HOP_SEC = HOP / RATE
 LEAD = 10 * HOP
 BANDS = {"low": (35, 110), "mid": (110, 350), "upper": (350, 2000), "crack": (2000, 6000), "air": (7000, 11000), "top": (11000, 16000)}
+MAIN_BANDS = {"kick": ("low", "mid"), "tom": ("low", "mid"), "snare": ("crack",), "hihat": ("air", "top"), "cymbal": ("air", "top"), "other": tuple(BANDS)}
+LEAK = 0.1  # measured: real hits hold 11% or more of the mix even after rough separation, most leaked notes less
 
 
 @dataclass
@@ -36,9 +38,9 @@ class _Hit:
 
 
 def _band_power(y: np.ndarray) -> dict[str, np.ndarray]:
-    spec = np.abs(librosa.stft(y, n_fft=1024, hop_length=HOP)) ** 2
-    freqs = np.fft.rfftfreq(1024, 1 / RATE)
-    return {k: spec[(freqs >= lo) & (freqs < hi)].sum(0) for k, (lo, hi) in BANDS.items()}
+    edges = sorted({f for band in BANDS.values() for f in band})
+    power = band_power(y, 1024, HOP, [int(np.ceil(f * 1024 / RATE)) for f in edges])
+    return {name: power[edges.index(lo)] for name, (lo, _) in BANDS.items()}
 
 
 def _find_hits(bands: dict[str, np.ndarray]) -> list[_Hit]:
@@ -97,7 +99,7 @@ def _drums_in(h: _Hit, loudest: dict[str, float]) -> list[tuple[Drum, float, flo
     if body > 0.003 * max(loudest["low"], loudest["mid"]) and body > 0.05 * (crack + bright):
         if snare:
             if low > 0.4 * mid and low > 0.06 * loudest["low"]:
-                out.append(("kick", low, sure(low / mid, 0.4)))
+                out.append(("kick", low, sure(low / (mid + 1e-12), 0.4)))
         elif h.decay["mid"] > 0.065 and low < 2 * mid:
             out.append(("tom", body, sure(h.decay["mid"], 0.065)))
         else:
@@ -118,17 +120,31 @@ def _keeps_going(h: _Hit, bands: dict[str, np.ndarray]) -> bool:
     return len(later) == 10 and float(later.mean()) > 0.6 * float(early.mean())
 
 
-def classify_drums(x: np.ndarray, sr: int) -> list[DrumHit]:
-    """Drum hits in mono audio, sorted by time."""
+def _prepare(x: np.ndarray, sr: int) -> np.ndarray:
+    """At the working rate, with silence first so that a hit at time zero shows a rise."""
     y = np.asarray(x, np.float32)
     if sr != RATE and len(y):
         import soxr
 
         y = soxr.resample(y, sr, RATE)
-    if len(y) < 1024 or np.max(np.abs(y)) < 1e-3:
+    return np.concatenate([np.zeros(LEAD, np.float32), y])
+
+
+def _gain(p: np.ndarray, frame: int) -> float:
+    return max(0.0, float(p[max(0, frame - 1) : frame + 9].max()) - float(p[max(0, frame - 8) : max(1, frame - 2)].min()))
+
+
+def classify_drums(x: np.ndarray, sr: int, mix: np.ndarray | None = None) -> list[DrumHit]:
+    """Drum hits in mono audio, sorted by time.
+
+    With `x` a separated stem, pass the mono `mix` it came from: notes that leaked into the stem are then
+    told apart from hits, because a leak holds only a small share of what the mix does at that moment.
+    """
+    y = _prepare(x, sr)
+    if len(y) < 1024 + LEAD or np.max(np.abs(y)) < 1e-3:
         return []
-    y = np.concatenate([np.zeros(LEAD, np.float32), y])  # silence first, so a hit at time zero shows a rise
     bands = _band_power(y)
+    whole = None if mix is None else _band_power(_prepare(mix, sr))
     hits = _find_hits(bands)
     loudest = {k: max((h.rise[k] for h in hits), default=0.0) + 1e-12 for k in BANDS}
     found = []
@@ -137,7 +153,12 @@ def classify_drums(x: np.ndarray, sr: int) -> list[DrumHit]:
         if not crowded and _keeps_going(h, bands):
             continue
         t = attack_time(y, RATE, h.time, 0.02, 0.02)
-        found += [(h.time if t is None else t, h, *d) for d in _drums_in(h, loudest)]
+        for drum, power, confidence in _drums_in(h, loudest):
+            if whole is not None:
+                own, total = (sum(_gain(b[k], h.frame) for k in MAIN_BANDS[drum]) for b in (bands, whole))
+                if own < LEAK * total:
+                    continue
+            found.append((h.time if t is None else t, h, drum, power, confidence))
     top: dict[str, float] = {}
     for _, _, drum, power, _ in found:
         top[drum] = max(top.get(drum, 0.0), power)

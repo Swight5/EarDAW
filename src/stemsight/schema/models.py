@@ -236,7 +236,8 @@ class TrackAudit(Model):
     track: str
     energy: NonNeg
     projection_pct: float | None
-    event_coverage_pct: Annotated[float, Field(ge=0, le=100)] | None
+    event_coverage_pct: Annotated[float, Field(ge=0, le=100)] | None  # inside an event or its fading tail
+    bleed_pct: Annotated[float, Field(ge=0, le=100)] | None = None  # leaked in from events on other tracks
 
 
 class NullTestResult(Model):

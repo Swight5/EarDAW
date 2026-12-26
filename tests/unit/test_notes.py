@@ -118,3 +118,19 @@ def test_a_held_note_across_model_windows_is_one_note():
 def test_pitch_range_can_be_limited():
     x = note_sequence(CASES["octaves"], 2.8, amp=0.15)
     assert all(n.pitch < 60 for n in transcribe(x, SR, high=59))
+
+
+def test_a_repeated_note_is_counted_once_after_rough_separation(tmp_path):
+    """The fast separator lets a hint of each bass note sound just before its attack."""
+    from stemsight.plugins import AudioBuffer, PluginContext
+    from stemsight.plugins.registry import discover
+    from tests.synth.audio import song
+
+    s = song(120, sfx_at=None)
+    separator = discover(entry_points=False, user_dir=None).get("separators", "dsp_hpss")()
+    stem = separator.separate(AudioBuffer(s.audio, SR), PluginContext("cpu", tmp_path))["bass"].samples.mean(0)
+    starts: dict[int, list[float]] = {}
+    for n in transcribe(stem, SR, high=67):
+        starts.setdefault(n.pitch, []).append(n.start)
+    assert {p for p, t in starts.items() if len(t) > 1} == {40, 31, 38, 33}
+    assert all(b - a > 0.07 for t in starts.values() for a, b in zip(t, t[1:], strict=False))

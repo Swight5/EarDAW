@@ -12,6 +12,7 @@ class SpectralRules(ClassifierPlugin):
     version = "1.0.0"
     license = "MIT"
     labels = ("Impact", "Tone", "Rumble", "Hiss", "Noise")
+    describes_shape_only = True
 
     def classify(self, audio, ctx):
         x = audio.samples.astype(np.float64).mean(0)

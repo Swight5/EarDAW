@@ -129,3 +129,12 @@ def test_a_real_meter_shift_is_followed():
 
 def test_grid_is_a_beatgrid():
     assert isinstance(grid_at(), BeatGrid)
+
+
+def test_distance_to_the_nearest_place_for_a_hit():
+    """120 BPM: a beat lasts 500 ms, so quarters fall every 125 ms and thirds every 167 ms."""
+    x, _ = drum_loop(120, 4)
+    grid = build_grid(track_beats_dsp(x, SR), len(x), SR)
+    first = grid.beats[4]
+    for after, distance in ((0, 0), (0.125, 0), (0.1667, 0), (0.375, 0), (0.05, 0.05), (0.21, 0.04)):
+        assert grid.off_grid(first + after) == pytest.approx(distance, abs=0.006), after

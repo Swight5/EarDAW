@@ -407,6 +407,14 @@
         ],
         "minimum": 0,
         "maximum": 100
+       },
+       "bleed_pct": {
+        "type": [
+         "number",
+         "null"
+        ],
+        "minimum": 0,
+        "maximum": 100
        }
       }
      }

@@ -128,6 +128,7 @@ class SeparatorPlugin(Plugin):
 
 class ClassifierPlugin(Plugin):
     labels: ClassVar[Sequence[str]]
+    describes_shape_only: ClassVar[bool] = False  # labels like "Impact" never turn an unknown sound into a known one
 
     @abstractmethod
     def classify(self, audio: AudioBuffer, ctx: PluginContext) -> Sequence[TagSpan]: ...

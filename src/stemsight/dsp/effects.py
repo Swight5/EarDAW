@@ -7,17 +7,21 @@ from dataclasses import dataclass, field
 
 import librosa
 import numpy as np
-from scipy.ndimage import maximum_filter1d, median_filter, uniform_filter1d
+from scipy.ndimage import maximum_filter1d, median_filter, minimum_filter1d, uniform_filter1d
 
 from stemsight.audit.coverage import runs
 
+from .blocks import band_power
 from .onsets import attack_time, resample
 
 RATE, N_FFT, HOP = 22050, 1024, 110
 HOP_SEC = HOP / RATE
 N_BANDS = 48
 EXPLAINED_SEC = 0.03  # a known onset this close explains a jump in energy
+NOTE_SEC, LATE_SEC = 0.04, 0.1  # the same for notes: how much earlier a soft attack, and how much later a smeared one, can be
 RINGING_SEC = 0.12  # how long a known hit can hide what else is happening
+SMEAR_SEC = 0.1  # how far ahead of itself a separator can spread a hit
+TONAL = 0.45  # share of energy in steady lines that a note's onset must have; 99% of real ones do
 QUIETEST = 10**-5.0  # -50 dBFS
 SHARE_OF_MIX = 10**-1.5  # quieter than -15 dB below the mix is left where it is
 FADED = 0.006  # an effect has ended when it is this far (22 dB) below its peak
@@ -42,26 +46,18 @@ def _bands() -> np.ndarray:
 
 
 def _band_power(y: np.ndarray) -> np.ndarray:
-    """(bands, frames) mean-square level; bands add up to the level of the frame. Works in 60 s blocks."""
-    edges, window = _bands(), librosa.filters.get_window("hann", N_FFT)
-    scale = 2 / (N_FFT * float(np.sum(window**2)))
-    total = 1 + len(y) // HOP
-    out = np.zeros((len(edges) - 1, total), np.float32)
-    padded = np.pad(y, (N_FFT // 2, N_FFT))
-    step = int(60 / HOP_SEC)
-    for a in range(0, total, step):
-        b = min(total, a + step)
-        chunk = padded[a * HOP : (b - 1) * HOP + N_FFT]
-        spec = np.abs(librosa.stft(chunk, n_fft=N_FFT, hop_length=HOP, center=False)) ** 2
-        out[:, a:b] = np.add.reduceat(spec, edges[:-1], axis=0)[:, : b - a] * scale
-    return out
+    """(bands, frames) mean-square level; bands add up to the level of the frame."""
+    window = librosa.filters.get_window("hann", N_FFT)
+    return band_power(y, N_FFT, HOP, _bands()) * (2 / (N_FFT * float(np.sum(window**2))))
 
 
 class _Stem:
     """Band levels of one stem, with the moments that are already explained."""
 
-    def __init__(self, y: np.ndarray, known: np.ndarray, busy: Sequence[Span]):
+    def __init__(self, y: np.ndarray, hits: np.ndarray, notes: np.ndarray, busy: Sequence[Span], foreign: np.ndarray):
         self.y = y
+        self.hits, self.notes, self.foreign = hits, notes, foreign
+        known = np.sort(np.concatenate([hits, notes]))
         self.p = _band_power(y)
         self.known = known
         n = self.p.shape[1]
@@ -92,10 +88,39 @@ class _Stem:
             f = a + int(np.argmax(first > 0.25 * first.max()))
             t = attack_time(self.y, RATE, f * HOP_SEC, 0.01, 0.035)
             f = f if t is None else int(round(t / HOP_SEC))
-            near = self.known[np.searchsorted(self.known, f * HOP_SEC - EXPLAINED_SEC) :][:1]
-            if not (len(near) and near[0] <= f * HOP_SEC + EXPLAINED_SEC):
+            if self._near(self.foreign, f):
+                out.append(f)
+            elif self._near(self.hits, f) or self._starts_a_note(f):
+                continue
+            elif not self._is_smear(f, recent):
                 out.append(f)
         return out
+
+    def _near(self, times: np.ndarray, frame: int, within: float = EXPLAINED_SEC) -> bool:
+        return bool(len(times)) and float(np.min(np.abs(times - frame * HOP_SEC))) <= within
+
+    def _starts_a_note(self, frame: int) -> bool:
+        """Whether a known note explains what is new here, which must be made of steady tones or barely audible.
+
+        A rumble can make the transcriber believe that sounding notes start again.
+        """
+        t = frame * HOP_SEC
+        if not np.any((self.notes > t - LATE_SEC) & (self.notes < t + NOTE_SEC)):
+            return False
+        level, _, lines = _describe(self.y, frame + 4, frame + 38)
+        before = float(self.p[:, max(0, frame - 40) : max(1, frame - 4)].sum(0).mean())
+        return lines >= TONAL or 10 ** (level / 10) < 0.25 * before
+
+    def _is_smear(self, frame: int, recent: np.ndarray) -> bool:
+        """Whether this is only the start of a known onset shortly after, at least 3 dB louder around the same pitch."""
+        after = self.known[(self.known > frame * HOP_SEC + 0.01) & (self.known <= frame * HOP_SEC + SMEAR_SEC)]
+        if not len(after):
+            return False
+        k = int(after[0] / HOP_SEC)
+        here = self.p[:, frame : max(frame + 1, k - 2)].max(1)
+        own = here > 0.5 * maximum_filter1d(self.p[:, k : k + 12].max(1, initial=0), 3)
+        rise = float(np.maximum(here - 2 * recent[:, frame], 0)[own].sum())
+        return rise <= max(QUIETEST, 0.03 * float(self.p[:, max(0, frame - 12) : frame + 1].sum(0).max()))
 
     def follow(self, start: int) -> tuple[int, float]:
         """(last frame, peak level) of a sound starting at `start`, letting known onsets come and go."""
@@ -104,11 +129,10 @@ class _Stem:
         background = MARGIN * self.level(begin, start - 2)
         n = min(self.p.shape[1], start + int(LONGEST_SEC / HOP_SEC))
         later = [int(t / HOP_SEC) for t in self.known if start + 8 < t / HOP_SEC < n]
-        left = np.zeros(n - start, np.float32)
-        smooth = uniform_filter1d(self.p[:, start:n], 9, axis=1, mode="nearest")  # 45 ms, to calm noise
+        left = uniform_filter1d(self.p[:, start:n], 9, axis=1, mode="nearest")  # 45 ms, to calm noise
         t = start
         for k in [*later, n]:
-            left[t - start : k - start] = np.maximum(smooth[:, t - start : k - start] - background[:, None], 0).sum(0)
+            left[:, t - start : k - start] -= background[:, None]
             ring = int(RINGING_SEC / HOP_SEC)
             if k < n:  # what a known onset adds for good, such as a new chord, joins the background
                 old, new = self.level(k - 8, k - 2), self.level(k + ring, k + ring + 16)
@@ -116,30 +140,70 @@ class _Stem:
             t = k
         clean = self.clean[start:n].copy()
         clean[:4] = True
-        peak = float(left[clean].max())
-        alive = np.flatnonzero(clean & (left > max(FADED * peak, 0.2 * QUIETEST)))
+        left = _connected(np.maximum(left, 0), clean)
+        calm = clean & (minimum_filter1d(clean.astype(np.int8), 9, origin=-4, mode="nearest") > 0)  # frames blur 40 ms
+        peak = float(left[calm if calm.any() else clean].max())
         end = 0
-        for f in alive:
-            if clean[end:f].sum() * HOP_SEC > 0.1:  # quiet for 100 ms: it is over
+        for f in np.flatnonzero(left > max(FADED * peak, 0.2 * QUIETEST)):
+            if clean[end:f].sum() * HOP_SEC > 0.1 or (f - end) * HOP_SEC > 0.25:  # quiet for a while: it is over
                 break
             end = int(f)
         return start + end + 1, peak
 
 
-def _merge(items: list[tuple[int, int, float, str]]) -> list[tuple[int, int, dict[str, float]]]:
-    out: list[tuple[int, int, dict[str, float]]] = []
-    for a, b, peak, name in sorted(items):
-        if out and a <= out[-1][1] + 0.1 / HOP_SEC:
-            first, last, stems = out[-1]
-            stems[name] = max(stems.get(name, 0.0), peak)
-            out[-1] = (first, max(last, b), stems)
+def _connected(left: np.ndarray, clean: np.ndarray) -> np.ndarray:
+    """Level per frame of the sound that starts in frame 0, given (bands, frames) of everything new.
+
+    It may sweep into neighbouring bands, but something new at another pitch, such as a swelling bass, is not part of
+    it. While a known hit sounds (`clean` is false), only bands that were loud right before it count.
+    """
+    loud = left > FADED * left[:, :12].max()
+    quiet = quiet_clean = np.where(loud[:, :4].any(1), 0, 99)  # frames, per band: all of them, and the clean ones only
+    out = np.zeros(left.shape[1], np.float32)
+    for f in range(left.shape[1]):
+        if clean[f]:
+            here = loud[:, f] & (minimum_filter1d(quiet_clean, 5) <= 12)
+            quiet_clean = np.where(here, 0, quiet_clean + 1)
+            out[f] = left[quiet_clean <= 12, f].sum()
         else:
-            out.append((a, b, {name: peak}))
+            here = loud[:, f] & (quiet <= 6)
+            out[f] = left[here, f].sum()
+        quiet = np.where(here, 0, quiet + 1)
     return out
 
 
-def _describe(y: np.ndarray, a: int, b: int) -> tuple[float, float, bool]:
-    """(level in dBFS, centroid, tonal) of the sound in frames a to b, without what was there before it."""
+@dataclass
+class _Piece:
+    """One sound as found in one stem, later joined with the same sound in other stems."""
+
+    a: int  # frames
+    b: int
+    tonal: bool
+    peaks: dict[str, float]
+
+
+def _merge(pieces: list[_Piece]) -> list[_Piece]:
+    """Join what starts together, and noise that carries on into more noise, such as the clicks of a crackle."""
+    out: list[_Piece] = []
+    for p in sorted(pieces, key=lambda p: (p.a, p.b)):
+        for q in reversed(out):
+            together = p.a - q.a <= 0.06 / HOP_SEC
+            goes_on = p.a <= q.b + 0.1 / HOP_SEC and p.tonal == q.tonal
+            if together or goes_on:
+                if p.tonal == q.tonal:
+                    q.b = max(q.b, p.b)
+                elif q.tonal:  # the noisy part is the foreign sound; the tones may be notes
+                    q.b, q.tonal = p.b, False
+                for name, peak in p.peaks.items():
+                    q.peaks[name] = max(q.peaks.get(name, 0.0), peak)
+                break
+        else:
+            out.append(p)
+    return out
+
+
+def _describe(y: np.ndarray, a: int, b: int) -> tuple[float, float, float]:
+    """(level in dBFS, centroid, share of energy in steady lines) of the sound in frames a to b, without what preceded it."""
     size = 4096
     segment = y[max(0, a * HOP) : b * HOP]
     earlier = y[max(0, a * HOP - size - 1000) : max(0, a * HOP - 400)]
@@ -156,7 +220,7 @@ def _describe(y: np.ndarray, a: int, b: int) -> tuple[float, float, bool]:
     freqs = np.fft.rfftfreq(size, 1 / RATE)
     # A note is a few narrow lines far above their surroundings; noise and sweeps are not.
     lines = float(left[left > 10 * median_filter(left, (31, 1))].sum()) / total
-    return float(level), float(freqs @ left.sum(1) / total), lines > 0.6
+    return float(level), float(freqs @ left.sum(1) / total), lines
 
 
 def find_effects(
@@ -165,33 +229,39 @@ def find_effects(
     sr: int,
     known: Collection[float],
     busy: Mapping[str, Sequence[Span]] | None = None,
+    foreign: Collection[float] = (),
+    notes: Collection[float] = (),
 ) -> list[Effect]:
     """Unexplained sounds in (channels, frames) stems.
 
-    `known` holds the start times of notes, chords, drum hits and words. `busy` marks spans per stem where
-    everything is already explained, such as someone speaking.
+    `known` holds the start times of drum hits, words and chords, which explain any jump in energy. `notes` holds
+    those of notes, which explain only a tonal one. `busy` marks spans per stem where everything is already
+    explained, such as someone speaking. `foreign` holds times when a sound is known to strike that is none of
+    these, even if a drum strikes together with it.
     """
     if mix.shape[1] < 0.02 * sr:
         return []
-    times = np.sort(np.asarray(list(known), float))
+    hits, tones, strange = (np.sort(np.asarray(list(t), float)) for t in (known, notes, foreign))
     mono = {k: resample(v.mean(0), sr, RATE) for k, v in stems.items()}
-    items = []
+    pieces = []
     for name, y in mono.items():
         if len(y) and float(np.max(np.abs(y))) > 1e-3:
-            stem = _Stem(y, times, (busy or {}).get(name, ()))
+            stem = _Stem(y, hits, tones, (busy or {}).get(name, ()), strange)
             until = -1
             for a in stem.jumps():
                 if a >= until:
                     until, peak = stem.follow(a)
-                    items.append((a, until, peak, name))
+                    pieces.append(_Piece(a, until, _describe(y, a, until)[2] > 0.6, {name: peak}))
     mix_level = _band_power(resample(mix.mean(0), sr, RATE)).sum(0)
     out = []
-    for a, b, peaks in _merge(items):
+    for piece in _merge(pieces):
+        a, b, peaks = piece.a, piece.b, piece.peaks
         around = float(mix_level[max(0, a - 2) : b + 2].mean())
         y = np.sum([mono[k] for k in peaks], axis=0)
-        level, centroid, tonal = _describe(y, a, b)
-        if (b - a) * HOP_SEC >= 0.03 and 10 ** (level / 10) > max(QUIETEST, SHARE_OF_MIX * around):
-            out.append(Effect(max(0.0, a * HOP_SEC), min(mix.shape[1] / sr, b * HOP_SEC), level, centroid, tonal, sorted(peaks)))
+        level, centroid, lines = _describe(y, a, b)
+        loudest = min(10 ** (level / 10), sum(peaks.values()))  # `level` may include a drum hit that sounds meanwhile
+        if (b - a) * HOP_SEC >= 0.03 and loudest > max(QUIETEST, SHARE_OF_MIX * around):
+            out.append(Effect(max(0.0, a * HOP_SEC), min(mix.shape[1] / sr, b * HOP_SEC), level, centroid, piece.tonal and lines > 0.6, sorted(peaks)))
     return out
 
 
