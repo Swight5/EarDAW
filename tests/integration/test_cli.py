@@ -53,12 +53,17 @@ class TestAnalyze:
         assert "Kick and bass share" in r.stdout and f"stemsight show {out}" in r.stdout
         assert "--quality deep" in r.stdout, "people should hear about the better mode"
         assert "separating" in r.stderr and "separating" not in r.stdout, "progress must not end up in a pipe"
+        assert "transcribing speech" not in r.stderr, "--no-speech only looks for voices"
 
     def test_it_never_replaces_a_project_unasked(self, analyzed, recording):
         out, _ = analyzed
         r = run("analyze", recording, "-o", out, "--no-speech")
         assert r.exit_code == 1 and "already exists" in r.stderr and "--force" in r.stderr
         assert run("analyze", recording, "-o", out, "--no-speech", "--force", "--quiet").exit_code == 0
+
+    def test_the_next_command_can_be_pasted_even_with_spaces_in_the_name(self, recording, tmp_path):
+        out = tmp_path / "my song.stemsight"
+        assert f'stemsight show "{out}"' in run("analyze", recording, "-o", out, "--no-speech").stdout
 
     def test_json_for_programs(self, recording, tmp_path):
         r = run("analyze", recording, "-o", tmp_path / "x.stemsight", "--no-speech", "--json")

@@ -464,7 +464,7 @@ class _Analyzer:
         self.grid = self.find_beats(content)
         clock = Clock(self.sr, self.n, self.grid)
         self.separate()
-        self.progress("transcribing speech", 0)
+        self.progress("transcribing speech" if self.options.speech else "looking for voices", 0)
         heard, has_stem = self.hear()
         self.move_plain_sound(content, heard, has_stem)
         self.drop_empty_lanes()

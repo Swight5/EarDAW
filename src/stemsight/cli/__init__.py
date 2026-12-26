@@ -250,7 +250,8 @@ def analyze(
     typer.echo(f"{headline(scene)}\n{' · '.join(facts)}\n\n{track_table(scene)}\n\n{critique_text(report)}\n")
     for d in scene.diagnostics:
         typer.echo(f"{'note' if d.severity == 'info' else d.severity}: {d.message}")
-    typer.echo(f"Saved in {target}. See it bar by bar with: stemsight show {target}")
+    shown = f'"{target}"' if " " in str(target) else target
+    typer.echo(f"Saved in {target}\nSee it bar by bar with: stemsight show {shown}")
     if quality is Quality.fast:
         typer.echo("For real stems and better notes, analyze with: --quality deep")
 
