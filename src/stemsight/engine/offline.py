@@ -19,12 +19,13 @@ from stemsight.audit.residual import compute_residual
 from stemsight.dsp.drums import DrumHit, classify_drums
 from stemsight.dsp.effects import Effect, find_effects, take_out
 from stemsight.dsp.fx import fx_profile
+from stemsight.dsp.grid import BeatGrid
 from stemsight.dsp.harmony import Chord, find_chords, find_key
 from stemsight.dsp.kit import find_foreign
 from stemsight.dsp.loudness import integrated_lufs, noise_floor_dbfs, rms_dbfs, true_peak_dbtp
 from stemsight.dsp.notes import Note, transcribe
 from stemsight.dsp.onsets import resample
-from stemsight.dsp.rhythm import BeatGrid, BeatTrack, build_grid, track_beats_dsp, track_beats_neural
+from stemsight.dsp.rhythm import BeatTrack, build_grid, track_beats_dsp, track_beats_neural
 from stemsight.dsp.structure import find_sections
 from stemsight.models import tagger
 from stemsight.models.basic_pitch import NoteActivity, note_activity

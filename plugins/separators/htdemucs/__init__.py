@@ -5,7 +5,6 @@ from __future__ import annotations
 from importlib.util import find_spec
 
 import numpy as np
-import soxr
 
 from stemsight.models.weights import MANIFEST, WeightError, fetch, is_cached, is_offline
 from stemsight.plugins import AudioBuffer, Availability, PluginUnavailable, ResourceExhausted, SeparatorPlugin
@@ -19,6 +18,8 @@ def _fit(x: np.ndarray, n: int) -> np.ndarray:
 
 
 def _resample(x: np.ndarray, a: int, b: int) -> np.ndarray:
+    import soxr
+
     return x if a == b else soxr.resample(x.T, a, b, quality="VHQ").T
 
 

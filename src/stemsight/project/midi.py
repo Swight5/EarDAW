@@ -9,7 +9,7 @@ from pathlib import Path
 
 import numpy as np
 
-from stemsight.dsp.rhythm import BeatGrid
+from stemsight.dsp.grid import BeatGrid
 from stemsight.schema import ChordEvent, DrumEvent, NoteEvent, Track
 
 TICKS = 480

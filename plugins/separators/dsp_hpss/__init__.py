@@ -9,11 +9,8 @@ coverage check instead.
 
 from __future__ import annotations
 
-import librosa
 import numpy as np
-from scipy.ndimage import grey_opening, median_filter
 
-from stemsight.dsp.blocks import process_blocks
 from stemsight.plugins import AudioBuffer, SeparatorPlugin
 
 N_FFT, HOP = 4096, 512
@@ -31,6 +28,11 @@ class DspHpss(SeparatorPlugin):
     stem_roles = {"drums": "drums", "bass": "bass", "other": "chords_harmony"}
 
     def separate(self, mix, ctx):
+        import librosa
+        from scipy.ndimage import grey_opening, median_filter
+
+        from stemsight.dsp.blocks import process_blocks
+
         sr, n = mix.sample_rate, mix.samples.shape[1]
         freqs = librosa.fft_frequencies(sr=sr, n_fft=N_FFT)
         low = np.clip((BASS_HZ[1] - freqs) / (BASS_HZ[1] - BASS_HZ[0]), 0, 1)[:, None].astype(np.float32)

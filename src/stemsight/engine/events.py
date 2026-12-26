@@ -6,9 +6,9 @@ from collections.abc import Sequence
 from typing import Any
 
 from stemsight.dsp.drums import DrumHit
+from stemsight.dsp.grid import BeatGrid
 from stemsight.dsp.harmony import Chord
 from stemsight.dsp.notes import Note
-from stemsight.dsp.rhythm import BeatGrid
 from stemsight.schema import (
     PITCH_CLASSES,
     ChordEvent,

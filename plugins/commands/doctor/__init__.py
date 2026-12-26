@@ -5,10 +5,6 @@ import json
 import platform
 from importlib.util import find_spec
 
-import stemsight
-from stemsight.engine.offline import devices
-from stemsight.models.runtime import BUNDLED, DATA
-from stemsight.models.weights import MANIFEST, model_list
 from stemsight.plugins import CommandPlugin
 
 
@@ -20,6 +16,10 @@ class Doctor(CommandPlugin):
     help = "Show what works on this computer and what is missing."
 
     def run(self, argv, service, ctx):
+        import stemsight
+        from stemsight.engine.offline import devices
+        from stemsight.models.weights import MANIFEST, model_list
+
         parser = argparse.ArgumentParser("stemsight doctor", description=self.help)
         parser.add_argument("--json", action="store_true", help="print the report as JSON")
         as_json = parser.parse_args(list(argv)).json
@@ -44,6 +44,9 @@ class Doctor(CommandPlugin):
         return 0 if ok else 1
 
     def _checks(self, service, ctx):
+        from stemsight.engine.offline import devices
+        from stemsight.models.runtime import BUNDLED, DATA
+
         registry, out = service.registry, []
         lost = [name for name in BUNDLED if not (DATA / name).is_file()]
         out.append(("problem", "fast analysis", f"missing files: {', '.join(lost)}; install StemSight again") if lost else ("ok", "fast analysis", "works without any download"))

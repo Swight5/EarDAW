@@ -1,7 +1,8 @@
 import numpy as np
 import pytest
 
-from stemsight.dsp.rhythm import BeatGrid, build_grid, track_beats_dsp
+from stemsight.dsp.grid import BeatGrid
+from stemsight.dsp.rhythm import BeatTrack, build_grid, track_beats_dsp
 from tests.synth.audio import SR, chord_progression, click_track, drum_loop
 
 BPMS = [60, 66.7, 75, 90, 100, 120, 128, 140, 160, 174, 180]
@@ -138,3 +139,18 @@ def test_distance_to_the_nearest_place_for_a_hit():
     first = grid.beats[4]
     for after, distance in ((0, 0), (0.125, 0), (0.1667, 0), (0.375, 0), (0.05, 0.05), (0.21, 0.04)):
         assert grid.off_grid(first + after) == pytest.approx(distance, abs=0.006), after
+
+
+@pytest.mark.parametrize("missed", [1, 2, 5])
+def test_beats_missed_at_the_start_are_restored_despite_rounding(missed):
+    """The first beat of a file sits at 0.000 s. Measured backwards it lands a hair before that, and still counts."""
+    beats = np.arange(missed, 24) * 0.4286 - 0.004
+    grid = build_grid(BeatTrack(beats, np.arange(4, 24, 4) * 0.4286 - 0.004, 1.0), int(23.5 * 0.4286 * 48000), 48000)
+    assert len(grid.beats) == 24 and grid.beats[0] == 0
+    assert (grid.bar_numbers[0], grid.beat_numbers[0]) == (1, 1)
+    assert grid.bar_of(0) == 1
+
+
+def test_a_file_that_starts_well_after_a_beat_does_not_get_one_at_zero():
+    grid = build_grid(BeatTrack(0.35 + 0.5 * np.arange(20), 0.35 + 2.0 * np.arange(5), 1.0), 10 * 48000, 48000)
+    assert grid.beats[0] == pytest.approx(0.35) and grid.bar_of(0) == 0

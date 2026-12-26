@@ -12,9 +12,8 @@ from pathlib import Path
 from types import TracebackType
 
 import numpy as np
-from scipy.io import wavfile
 
-from stemsight.audit.residual import null_test
+from stemsight.audit.residual import NullTest, null_test
 from stemsight.plugins import AudioBuffer
 from stemsight.schema import (
     CritiqueReport,
@@ -53,11 +52,15 @@ def write_float_wav(path: Path, samples: np.ndarray, sample_rate: int) -> None:
     """32-bit float WAV with no timestamp, so equal audio gives equal bytes."""
     if samples.nbytes >= 2**32 - 4096:
         raise BundleError(f"{path.name} would exceed the 4 GB WAV limit; split the recording")
+    from scipy.io import wavfile
+
     path.parent.mkdir(parents=True, exist_ok=True)
     wavfile.write(path, sample_rate, np.ascontiguousarray(samples.T, dtype="<f4"))
 
 
 def read_float_wav(path: Path) -> tuple[np.ndarray, int]:
+    from scipy.io import wavfile
+
     sr, x = wavfile.read(path)
     if x.dtype != np.float32:
         raise BundleError(f"{path.name} is not 32-bit float")
@@ -178,6 +181,10 @@ class ProjectReader:
         return self._read(rel)
 
     def verify(self) -> list[str]:
+        """What is wrong with the files, or an empty list."""
+        return self.check()[0]
+
+    def check(self) -> tuple[list[str], NullTest]:
         """Recheck the residual rule and the original's hash from the files themselves."""
         problems = []
         meta = self.scene.meta
@@ -190,4 +197,4 @@ class ProjectReader:
         test = null_test(mix.samples, parts, residual)
         if not test.passed:
             problems.append(f"null test failed: peak error {test.peak_error:.3g}, allowed {test.tolerance:.3g}")
-        return problems
+        return problems, test

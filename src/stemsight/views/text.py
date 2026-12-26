@@ -6,7 +6,7 @@ from collections import Counter, defaultdict
 from collections.abc import Collection, Sequence
 from itertools import groupby
 
-from stemsight.dsp.rhythm import BeatGrid, grid_of
+from stemsight.dsp.grid import BeatGrid, grid_of
 from stemsight.schema import (
     PITCH_CLASSES,
     ChordEvent,

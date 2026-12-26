@@ -9,18 +9,13 @@ import numpy as np
 
 from stemsight.dsp.onsets import resample
 
-from .runtime import DATA, session
+from .labels import GROUPS, LABELS, VAGUE  # noqa: F401
+from .runtime import session
 
 RATE, HOP = 32000, 320
 SHORTEST = 1.0  # seconds; shorter clips are padded, because the network misreads fragments
 LEVEL = 0.1  # every window is brought to -20 dBFS, so quiet sounds are named as readily as loud ones
 SILENT = 1e-4
-LABELS = tuple((DATA / "audioset_labels.txt").read_text("utf-8").splitlines())
-GROUPS = {
-    "voice": [*range(0, 38), 254, 255],
-    "music": [i for i in range(137, 283) if not 200 <= i <= 207],  # bells and chimes can be plain sounds
-}
-VAGUE = frozenset([*range(504, 513), 500, 518, 519, 524, 525, 526])  # "Sound effect", "Silence", "Echo"...
 
 
 @lru_cache(maxsize=1)

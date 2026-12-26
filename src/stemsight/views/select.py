@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Collection
 
-from stemsight.dsp.rhythm import grid_of
+from stemsight.dsp.grid import grid_of
 from stemsight.schema import Event, Scene
 
 

@@ -5,7 +5,7 @@ import pytest
 from symusic import Score
 
 from stemsight.audit.critique import critique
-from stemsight.dsp.rhythm import grid_of
+from stemsight.dsp.grid import grid_of
 from stemsight.plugins.testing import sample_analysis
 from stemsight.project import BundleError, ProjectReader, save_project
 from stemsight.schema import check_contract
