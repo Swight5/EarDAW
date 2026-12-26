@@ -347,7 +347,7 @@ class _Analyzer:
 
     # -- everything else ----------------------------------------------------------------------------
 
-    def lift_effects(self, heard: Heard, has_stem: bool, namer: Namer, clock: Clock) -> None:
+    def lift_effects(self, content: Content, heard: Heard, has_stem: bool, namer: Namer, clock: Clock) -> None:
         """Move sounds that nothing explains out of the stems, the residual included, into sfx_foley."""
         self.progress("looking for other sounds", 0)
         parts = {k: v.audio for k, v in self.lanes.items()}
@@ -370,7 +370,7 @@ class _Analyzer:
         for e, i in zip(found, inside, strict=True):
             a, b = max(0, int((e.start - 0.02) * self.sr)), min(self.n, int((e.end + 0.03) * self.sr))
             tags = namer.tags((own + lifted)[:, a:b], self.sr)[:5]
-            names = namer.names(tags)
+            names = namer.names(tags, content.is_musical((e.start + e.end) / 2))
             if not names and e.tonal and i.stems:
                 continue  # possibly a note the transcriber missed, so it stays where it is
             kept.append(i)
@@ -442,14 +442,14 @@ class _Analyzer:
         key = self.find_harmony(content, self.transcribe_notes(content, heard))
         self.find_drums(content)
         with Namer(self.registry, self.ctx) as namer:
-            self.lift_effects(heard, has_stem, namer, clock)
+            self.lift_effects(content, heard, has_stem, namer, clock)
             self.name_beds(content, clock)
             spread = self.place_voices(content, heard, has_stem, clock)
             self.split_melody()
             self.drop_empty_lanes()
             self.write_events(clock)
             stems = {k: v.audio for k, v in self.lanes.items()}
-            residual, audit = balance(self.mix, stems, self.events, clock, namer, spread)
+            residual, audit = balance(self.mix, stems, self.events, clock, namer, spread, content.is_musical)
             tracks = self.build_tracks({**stems, "residual": residual}, namer)
         self.diagnostics += namer.diagnostics
         scene = Scene(

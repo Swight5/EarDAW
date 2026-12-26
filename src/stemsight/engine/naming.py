@@ -13,6 +13,10 @@ from stemsight.schema import Diagnostic, Severity, Tag
 
 NAMED = 0.25  # confidence needed before a sound is called by its name
 _ANY_MUSIC = {"Music", "Musical instrument", *(tagger.LABELS[i] for i in tagger.VAGUE)}
+_LONE_TONES = {  # what the tagger calls a single note heard on its own
+    "Heart sounds, heartbeat", "Heart murmur", "Sine wave", "Harmonic", "Chirp tone", "Hum", "Mains hum",
+    "Throbbing", "Beep, bleep", "Telephone", "Dial tone", "Busy signal", "Telephone dialing, DTMF",
+}  # fmt: skip
 _UNTELLING = {tagger.LABELS[i] for i in (*tagger.GROUPS["music"], *tagger.VAGUE)}
 
 
@@ -72,9 +76,13 @@ class Namer:
             out += [t for t in found if t.confidence >= 0.05]
         return sorted(out, key=lambda t: (t.source in self.shapes, -t.confidence))
 
-    def names(self, tags: list[Tag]) -> list[Tag]:
-        """The tags that say what made the sound, rather than "Music", "Noise" or a shape."""
-        return [t for t in tags if t.confidence >= NAMED and t.source not in self.shapes and t.label not in _UNTELLING]
+    def names(self, tags: list[Tag], in_music: bool = False) -> list[Tag]:
+        """The tags that say what made the sound, rather than "Music", "Noise" or a shape.
+
+        Amid music, a tone is far more likely a missed note than a heartbeat or a telephone.
+        """
+        skip = _UNTELLING | _LONE_TONES if in_music else _UNTELLING
+        return [t for t in tags if t.confidence >= NAMED and t.source not in self.shapes and t.label not in skip]
 
     def instruments(self, tags: list[Tag]) -> list[Tag]:
         """The best three tags for a whole track, leaving out labels that fit any music."""

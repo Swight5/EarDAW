@@ -6,7 +6,7 @@ perfect, so a faint copy of a known sound shows up on other tracks; such a leak 
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 
 import numpy as np
 from scipy.ndimage import uniform_filter1d
@@ -119,11 +119,11 @@ def _join(regions: Sequence[Region], sr: int) -> list[Region]:
     return out
 
 
-def _leftover(clock: Clock, track: str, audio: np.ndarray, region: Region, reason: str, namer: Namer) -> Event:
+def _leftover(clock: Clock, track: str, audio: np.ndarray, region: Region, reason: str, namer: Namer, in_music: bool) -> Event:
     a, b, level = region
     clip = audio[:, a:b]
     tags = namer.tags(clip, clock.sr)[:5]
-    if names := namer.names(tags):
+    if names := namer.names(tags, in_music):
         return sfx_event(clock, track, a / clock.sr, b / clock.sr, names, level, "residual_audit" if track == "residual" else "coverage_audit")
     centroid = spectral_centroid(clip, clock.sr).value or 0.0
     return unclassified_event(clock, track, a / clock.sr, b / clock.sr, reason, level, centroid, tags)
@@ -136,11 +136,16 @@ def balance(
     clock: Clock,
     namer: Namer,
     heard_in_mix: Sequence[Event] = (),
+    is_musical: Callable[[float], bool] = lambda sec: False,
 ) -> tuple[np.ndarray, ResidualAudit]:
     """The residual and its audit. Adds an event to `events` for every significant leftover.
 
     `heard_in_mix` are events, such as speech over music in fast mode, whose sound is still spread over all stems.
     """
+
+    def leftover(track: str, audio: np.ndarray, region: Region, reason: str) -> Event:
+        return _leftover(clock, track, audio, region, reason, namer, is_musical((region[0] + region[1]) / 2 / clock.sr))
+
     residual = compute_residual(mix, stems)
     test = null_test(mix, stems, residual)
     shares = energy_shares(mix, stems, residual)
@@ -168,7 +173,7 @@ def balance(
                 bleed_pct=min(100.0, 100 * leaked / energy) if energy else None,
             )
         )
-        events[name] += [_leftover(clock, name, x, region, "uncovered_stem_energy", namer) for region in _join(new, clock.sr)]
+        events[name] += [leftover(name, x, region, "uncovered_stem_energy") for region in _join(new, clock.sr)]
 
     regions, new = [], []
     for region in significant_regions(residual, mix, clock.sr):
@@ -178,7 +183,7 @@ def balance(
         regions += [ResidualRegion(start_sample=a, end_sample=b, level_dbfs=level, event_id=e.id) for (a, b, level), e in leaks]
         new += own
     for region in _join(new, clock.sr):
-        e = _leftover(clock, "residual", residual, region, "significant_residual", namer)
+        e = leftover("residual", residual, region, "significant_residual")
         events["residual"].append(e)
         regions.append(ResidualRegion(start_sample=region[0], end_sample=region[1], level_dbfs=region[2], event_id=e.id))
     regions.sort(key=lambda r: r.start_sample)
