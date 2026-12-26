@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, ClassVar, Literal, Protocol
 import numpy as np
 
 if TYPE_CHECKING:
+    from stemsight.models.weights import Weight
     from stemsight.project import ProjectReader
     from stemsight.service import SceneService
 
@@ -106,6 +107,11 @@ class Plugin(ABC):
     def availability(cls, ctx: PluginContext) -> Availability:
         """Cheap check for dependencies and hardware. Must not download anything."""
         return Availability(True)
+
+    @classmethod
+    def downloads(cls, ctx: PluginContext) -> Sequence[Weight]:
+        """Files that `open` fetches when they are not cached yet, so that people are told and asked first."""
+        return ()
 
     def open(self, ctx: PluginContext) -> None:  # noqa: B027
         """Load models. Called once before use."""

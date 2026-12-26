@@ -1,0 +1,182 @@
+"""The one API behind the command line, the MCP server (Phase 3) and the studio (Phase 4)."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
+from dataclasses import replace
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+from stemsight.models.weights import Weight, default_cache
+from stemsight.plugins import (
+    ConnectorPlugin,
+    ContractViolation,
+    ExporterPlugin,
+    PluginContext,
+    PluginUnavailable,
+)
+from stemsight.plugins.registry import Registry, discover
+from stemsight.project import ProjectReader, check_target
+from stemsight.schema import CaptureSource, CritiqueReport, Diagnostic, Severity
+
+if TYPE_CHECKING:
+    from stemsight.audit.critique import Limits
+    from stemsight.engine.offline import Options
+
+Message = dict[str, Any]
+Listener = Callable[[Message], None]
+
+
+class SceneService:
+    """Analyses recordings, opens and checks projects, and tells listeners what is going on.
+
+    Every message is a plain dictionary with a "type", ready for JSON:
+    analysis_started, analysis_progress, analysis_finished and analysis_failed.
+    """
+
+    def __init__(self, registry: Registry | None = None, cache_dir: Path | None = None):
+        self.registry = registry or discover()
+        self.cache_dir = cache_dir or default_cache()
+        self.problems: list[str] = []  # listeners that failed
+        self._listeners: list[Listener] = []
+
+    # -- messages ----------------------------------------------------------------------------------
+
+    def subscribe(self, listener: Listener) -> Callable[[], None]:
+        """Call `listener` with every message from now on. Returns a function that ends the subscription."""
+        self._listeners.append(listener)
+
+        def stop() -> None:
+            if listener in self._listeners:
+                self._listeners.remove(listener)
+
+        return stop
+
+    def publish(self, type: str, **what: Any) -> None:
+        for listener in list(self._listeners):
+            try:
+                listener({"type": type, **what})
+            except Exception as e:  # a listener must never cost anybody their analysis
+                self._listeners.remove(listener)
+                self.problems.append(f"a listener failed and was dropped: {type_name(e)}: {e}")
+
+    @contextmanager
+    def connected(self, connectors: Sequence[str], config: Mapping[str, object] | None = None) -> Iterator[None]:
+        """Run these connector plugins for as long as the block lasts."""
+        ctx = self.context(config)
+        running: list[ConnectorPlugin] = []
+        try:
+            for name in connectors:
+                plugin = self._ready("connectors", name, ctx)
+                running.append(plugin)
+                plugin.open(ctx)
+                plugin.start(self, ctx)
+            yield
+        finally:
+            for plugin in reversed(running):
+                for end in (plugin.stop, plugin.close):
+                    try:
+                        end()
+                    except Exception as e:
+                        self.problems.append(f"{plugin.id} did not stop cleanly: {type_name(e)}: {e}")
+
+    # -- plugins -----------------------------------------------------------------------------------
+
+    def context(self, config: Mapping[str, object] | None = None) -> PluginContext:
+        return PluginContext("cpu", self.cache_dir, dict(config or {}))
+
+    def _ready(self, kind: str, name: str, ctx: PluginContext) -> Any:
+        cls = self.registry.get(kind, name)
+        ready = cls.availability(ctx)
+        if not ready.ok:
+            raise PluginUnavailable(f"{name}: {ready.reason or 'not available here'}")
+        return cls()
+
+    # -- projects ----------------------------------------------------------------------------------
+
+    def target_for(self, source: str | Path) -> Path:
+        return Path.cwd() / f"{Path(source).stem}.stemsight"
+
+    def downloads(self, options: Options) -> list[Weight]:
+        """Model files that analysing with these options would download first."""
+        from stemsight.engine.offline import missing_weights
+
+        return missing_weights(self._here(options), self.registry)
+
+    def _here(self, options: Options) -> Options:
+        return options if options.cache_dir else replace(options, cache_dir=self.cache_dir)
+
+    def analyze(self, source: str | Path, target: str | Path | None = None, options: Options | None = None, overwrite: bool = False) -> ProjectReader:
+        """Analyse an audio file and save the result as a project folder."""
+        from stemsight.audit.critique import critique
+        from stemsight.engine.offline import Options, analyze_audio
+        from stemsight.ingest.files import load_audio
+        from stemsight.project import save_project
+
+        source, options = Path(source), self._here(options or Options())
+        target = Path(target) if target else self.target_for(source)
+        check_target(target, overwrite)
+        self.publish("analysis_started", source=source.name, quality=options.quality)
+        try:
+            audio = load_audio(source)
+            analysis = analyze_audio(
+                audio.samples, audio.sample_rate, options, self.registry,
+                CaptureSource(kind="file", name=source.name, codec=audio.codec),
+                lambda stage, fraction: self.publish("analysis_progress", stage=stage, fraction=round(fraction, 3)),
+            )  # fmt: skip
+            analysis.scene.diagnostics += [Diagnostic(severity="warning", code="AUDIO_REPAIRED", stage="ingest", message=note) for note in audio.notes]
+            self.publish("analysis_progress", stage="checking the mix", fraction=0)
+            report = critique(analysis.scene, analysis.mix, analysis.audio)
+            self.publish("analysis_progress", stage="saving", fraction=0)
+            project = save_project(analysis, target, overwrite, report)
+        except BaseException as e:
+            self.publish("analysis_failed", source=source.name, error=f"{type_name(e)}: {e}")
+            raise
+        meta, audit = project.scene.meta, project.scene.residual_audit
+        self.publish(
+            "analysis_finished", project_id=project.scene.project_id, path=str(project.root), revision_id=meta.revision_id,
+            duration_sec=round(meta.duration_sec, 3), bpm=meta.bpm, key=f"{meta.key.tonic} {meta.key.mode}" if meta.key else None,
+            residual_pct=audit.residual_pct, event_coverage_pct=audit.event_coverage_pct,
+            events={t.name: len(t.events) for t in project.scene.tracks},
+        )  # fmt: skip
+        return project
+
+    def open(self, path: str | Path) -> ProjectReader:
+        return ProjectReader(path)
+
+    def critique(
+        self,
+        project: ProjectReader,
+        checks: Sequence[str] | None = None,
+        bar_start: int | None = None,
+        bar_end: int | None = None,
+        min_severity: Severity = "info",
+        limits: Limits | None = None,
+    ) -> CritiqueReport:
+        """Mix faults in a project. Uses the saved report, or measures again when there is none or the limits change."""
+        from stemsight.audit.critique import critique, narrow
+
+        report = project.critique
+        if limits is not None or report is None or report.revision_id != project.scene.meta.revision_id:
+            stems = {t.name: project.audio(t.name).samples for t in project.scene.tracks if t.stem_audio_path}
+            report = critique(project.scene, project.original().samples, stems, checks, limits)
+        return narrow(report, checks, bar_start, bar_end, min_severity)
+
+    def export(self, project: ProjectReader, exporter: str, dest: str | Path, config: Mapping[str, object] | None = None) -> list[Path]:
+        """Write the project in another format and return the files."""
+        ctx, dest = self.context(config), Path(dest)
+        plugin: ExporterPlugin = self._ready("exporters", exporter, ctx)
+        dest.mkdir(parents=True, exist_ok=True)
+        try:
+            plugin.open(ctx)
+            files = [Path(f) for f in plugin.export(project, dest, ctx)]
+        finally:
+            plugin.close()
+        if outside := [f for f in files if not f.resolve().is_relative_to(dest.resolve())]:
+            raise ContractViolation(f"{exporter} wrote outside {dest}: {', '.join(map(str, outside))}")
+        return files
+
+
+def type_name(e: BaseException) -> str:
+    return type(e).__name__

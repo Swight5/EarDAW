@@ -64,6 +64,16 @@ def read_float_wav(path: Path) -> tuple[np.ndarray, int]:
     return np.ascontiguousarray(np.atleast_2d(x.T)), int(sr)
 
 
+def check_target(target: Path, overwrite: bool) -> None:
+    """Raise unless a project may be written to `target`."""
+    if not target.exists():
+        return
+    if not overwrite:
+        raise BundleError(f"{target} already exists; pass overwrite to replace it")
+    if not is_project(target):
+        raise BundleError(f"{target} is not a StemSight project, so it will not be replaced")
+
+
 class ProjectWriter:
     def __init__(self, target: str | Path, overwrite: bool = False):
         self.target = Path(target)
@@ -72,11 +82,7 @@ class ProjectWriter:
         self._published = False
 
     def __enter__(self) -> ProjectWriter:
-        if self.target.exists():
-            if not self.overwrite:
-                raise BundleError(f"{self.target} already exists; pass overwrite to replace it")
-            if not is_project(self.target):
-                raise BundleError(f"{self.target} is not a StemSight project, so it will not be replaced")
+        check_target(self.target, self.overwrite)
         self.target.parent.mkdir(parents=True, exist_ok=True)
         self.root = Path(tempfile.mkdtemp(prefix=f".{self.target.name}.", dir=self.target.parent))
         return self

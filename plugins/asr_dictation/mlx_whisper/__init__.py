@@ -7,7 +7,7 @@ import platform
 import sys
 from importlib.util import find_spec
 
-from stemsight.models.weights import WeightError, fetch_folder, folder_is_cached, is_offline
+from stemsight.models.weights import WeightError, fetch_folder, folder_files, folder_is_cached, is_offline
 from stemsight.plugins import Availability, PluginUnavailable, TranscriberPlugin
 from stemsight.plugins.asr import WHISPER_LANGUAGES, RawSegment, RawWord, transcribe_regions
 
@@ -35,6 +35,10 @@ class MlxWhisper(TranscriberPlugin):
         if is_offline() and not folder_is_cached(MODEL, ctx.cache_dir):
             return Availability(False, f"{MODEL} is not downloaded and offline mode is on")
         return Availability(True)
+
+    @classmethod
+    def downloads(cls, ctx):
+        return folder_files(MODEL)
 
     def open(self, ctx):
         try:

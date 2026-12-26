@@ -4,24 +4,43 @@
 
     class TestMyPlugin(SeparatorContract):
         plugin_cls = load_plugin(__file__)
+
+`sample_analysis` is a small finished analysis whose content is known exactly, for testing anything that reads projects.
 """
 
 from __future__ import annotations
 
 import re
+from collections import defaultdict
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar
 
 import numpy as np
 import pytest
 
 from stemsight.audit.residual import compute_residual, null_test
 from stemsight.models.weights import default_cache
+from stemsight.schema import (
+    CaptureSource,
+    Key,
+    Meta,
+    Provenance,
+    Scene,
+    SpeechEvent,
+    Tag,
+    Track,
+    Word,
+    event_id,
+)
 from stemsight.separation import check_stems
 
 from .base import AudioBuffer, PluginContext
-from .registry import load_folder
+from .registry import Registry, load_folder
+
+if TYPE_CHECKING:
+    from stemsight.engine.offline import Analysis
+    from stemsight.project import ProjectReader
 
 ASR_LICENSES = {"MIT", "Apache-2.0"}
 
@@ -42,6 +61,100 @@ def test_audio(seconds: float = 3.0, sample_rate: int = 44100, channels: int = 2
 
 
 test_audio.__test__ = False  # type: ignore[attr-defined]
+
+
+def sample_analysis() -> Analysis:
+    """Four bars at 120 BPM, made by hand: drums, bass, chords Em-G-D-A, a sung line, a door and a leftover hiss."""
+    from stemsight.dsp.drums import DrumHit
+    from stemsight.dsp.harmony import Chord
+    from stemsight.dsp.notes import Note
+    from stemsight.dsp.rhythm import BeatTrack, build_grid
+    from stemsight.engine.accounting import balance
+    from stemsight.engine.events import Clock, chord_event, drum_event, finish, note_event, sfx_event
+    from stemsight.engine.naming import Namer
+    from stemsight.engine.offline import Analysis
+
+    sr, seconds = 22050, 8.0
+    n = int(sr * seconds)
+    rng = np.random.default_rng(0)
+    grid = build_grid(BeatTrack(np.arange(0, seconds, 0.5), np.arange(0, seconds, 2.0), 0.95), n, sr)
+    clock = Clock(sr, n, grid)
+    sound = {k: np.zeros(n) for k in ("drums", "bass", "chords_harmony", "vocals", "sfx_foley")}
+    hiss = np.zeros(n)
+
+    def add(out: np.ndarray, start: float, end: float, wave: Any) -> None:
+        a, b = int(start * sr), int(end * sr)
+        t = np.arange(b - a) / sr
+        edge = np.clip(np.minimum(t, t[::-1]) / 0.005, 0, 1)
+        out[a:b] += wave(t) * edge
+
+    def tone(pitch: float, level: float) -> Any:
+        hz = 440 * 2 ** ((pitch - 69) / 12)
+        return lambda t: level * (np.sin(2 * np.pi * hz * t) + 0.4 * np.sin(4 * np.pi * hz * t))
+
+    events: defaultdict[str, list[Any]] = defaultdict(list)
+    for i in range(32):
+        at = i * 0.25
+        hits = ["hihat", *(["kick"] if i % 8 in (0, 4) else ["snare"] if i % 8 in (2, 6) else [])]
+        for drum in hits:
+            events["drums"].append(drum_event(clock, "drums", DrumHit(at, at + 0.12, drum, 100 if drum != "hihat" else 60, 0.95)))  # type: ignore[arg-type]
+        if "kick" in hits:
+            add(sound["drums"], at, at + 0.12, lambda t: 0.4 * np.sin(2 * np.pi * 60 * t) * np.exp(-t * 25))
+        if "snare" in hits:
+            add(sound["drums"], at, at + 0.12, lambda t: 0.2 * rng.standard_normal(len(t)) * np.exp(-t * 30))
+        add(sound["drums"], at, at + 0.12, lambda t: 0.04 * rng.standard_normal(len(t)) * np.exp(-t * 60))
+    song = [("Em", 4, "min", (52, 55, 59), 40), ("G", 7, "maj", (55, 59, 62), 43), ("D", 2, "maj", (50, 54, 57), 38), ("A", 9, "maj", (57, 61, 64), 45)]
+    for bar, (_, root, quality, pitches, low) in enumerate(song):
+        start = bar * 2.0
+        events["chords_harmony"].append(chord_event(clock, "chords_harmony", Chord(start, start + 2, root, quality, None, 0.9)))  # type: ignore[arg-type]
+        for p in pitches:
+            events["chords_harmony"].append(note_event(clock, "chords_harmony", Note(start, start + 1.95, p, 80, 0.9)))
+            add(sound["chords_harmony"], start, start + 1.95, tone(p, 0.05))
+        for beat in range(4):
+            a = start + beat * 0.5
+            events["bass"].append(note_event(clock, "bass", Note(a, a + 0.45, low, 95, 0.9)))
+            add(sound["bass"], a, a + 0.45, tone(low, 0.12))
+    words = [("hey", 0.5, 0.9), ("now", 1.0, 1.4), ("we", 2.0, 2.3), ("are", 2.5, 2.8), ("home", 3.0, 3.8)]
+    line = [Word(text=w, **{k: v for k, v in clock.span(a, b).items() if k != "position"}, timing="model", confidence=0.9) for w, a, b in words]
+    events["vocals"].append(
+        SpeechEvent(
+            id=event_id("speech", "vocals"), **clock.span(0.5, 3.8), confidence=0.9, source="sample", text="hey now we are home", language="en",
+            voice_mode="sung", voice_mode_confidence=0.9, transcribed_from="vocals_stem", words=line,
+        )
+    )  # fmt: skip
+    for (_, a, b), pitch in zip(words, (64, 67, 67, 66, 64), strict=True):
+        events["vocals"].append(note_event(clock, "vocals", Note(a, b, pitch, 100, 0.9)))
+        add(sound["vocals"], a, b, tone(pitch, 0.15))
+    door = Tag(label="Door", confidence=0.81, source="sample")
+    events["sfx_foley"].append(sfx_event(clock, "sfx_foley", 6.25, 6.65, [door], -20.0, "sample"))
+    add(sound["sfx_foley"], 6.25, 6.65, lambda t: 0.3 * rng.standard_normal(len(t)) * np.exp(-t * 12))
+    add(hiss, 7.2, 7.6, lambda t: 0.05 * rng.standard_normal(len(t)))
+
+    stems = {k: np.stack([x, x]).astype(np.float32) for k, x in sound.items()}
+    mix = (np.sum(list(stems.values()), axis=0, dtype=np.float64) + hiss).astype(np.float32)
+    residual, audit = balance(mix, stems, events, clock, Namer(Registry(), PluginContext("cpu", Path())))
+    audio = {**stems, "residual": residual}
+    scene = Scene(
+        project_id="sample-song-00000000",
+        meta=Meta(
+            original_audio_path="original.wav", duration_sec=seconds, duration_samples=n, sample_rate=sr, channels=2,
+            bpm=grid.bpm, bpm_confidence=grid.bpm_confidence, time_signature=grid.time_signature, key=Key(tonic="E", mode="minor", confidence=0.8),
+            integrated_lufs=-16.5, true_peak_dbtp=-3.2, noise_floor_dbfs=-60.0, capture_source=CaptureSource(kind="file", name="sample song.wav", codec="wav/float"),
+            created_at="2026-12-24T12:00:00Z", revision_id=1, refinement_status="locked", locked_until_sample=n,
+        ),
+        beat_grid=grid.to_schema(),
+        timeline_sections=[],
+        tracks=[
+            Track(
+                name=k, role=k, stem_audio_path=f"stems/{k}.wav", stem_method="residual" if k == "residual" else "neural",  # type: ignore[arg-type]
+                events=finish(events[k]),
+            )
+            for k in audio
+        ],
+        residual_audit=audit,
+        provenance=Provenance(app_version="0", device="cpu", quality="fast"),
+    )  # fmt: skip
+    return Analysis(scene, audio, mix, sr, grid)
 
 
 class PluginContract:
@@ -128,7 +241,13 @@ class TranscriberContract(PluginContract):
 
 
 class ExporterContract(PluginContract):
-    """Provide a `project` fixture, or use the one in tests/conftest.py."""
+    @pytest.fixture(scope="class")
+    @classmethod
+    def project(cls, tmp_path_factory: pytest.TempPathFactory) -> ProjectReader:
+        """`sample_analysis`, saved to disk."""
+        from stemsight.project import save_project
+
+        return save_project(sample_analysis(), tmp_path_factory.mktemp("sample") / "song.stemsight")
 
     def test_writes_files_only_inside_dest(self, plugin: Any, ctx: PluginContext, project: Any, tmp_path: Path) -> None:
         dest = tmp_path / "export"

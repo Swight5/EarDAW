@@ -41,6 +41,10 @@ class HTDemucs(SeparatorPlugin):
             return Availability(False, "HTDemucs weights are not downloaded and offline mode is on")
         return Availability(True)
 
+    @classmethod
+    def downloads(cls, ctx):
+        return [MANIFEST[WEIGHTS]]
+
     def open(self, ctx):
         from demucs.hf import load_safetensors_model
 

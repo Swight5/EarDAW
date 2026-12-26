@@ -8,7 +8,7 @@ import librosa
 import numpy as np
 from scipy.signal import butter, sosfilt
 
-from stemsight.schema import Beat, Position, TimeSignature
+from stemsight.schema import Beat, Position, Scene, TimeSignature
 
 from .onsets import HOP_SEC, RATE, attack_time, flux, resample
 
@@ -264,6 +264,25 @@ class BeatGrid:
             Beat(sample=int(round(t * self.sample_rate)), bar=int(b), beat=int(n), local_bpm=round(float(v), 3), confidence=round(float(c), 3))
             for t, b, n, v, c in rows
         ]
+
+
+def grid_of(scene: Scene) -> BeatGrid | None:
+    """The beat grid of a saved scene, or None when it has no beats."""
+    rows, meta = scene.beat_grid, scene.meta
+    if not rows or meta.bpm is None or meta.time_signature is None:
+        return None
+    return BeatGrid(
+        beats=np.array([b.sample for b in rows]) / meta.sample_rate,
+        bar_numbers=np.array([b.bar for b in rows]),
+        beat_numbers=np.array([b.beat for b in rows]),
+        local_bpm=np.array([b.local_bpm for b in rows]),
+        confidence=np.array([b.confidence for b in rows]),
+        bpm=meta.bpm,
+        bpm_confidence=meta.bpm_confidence,
+        numerator=meta.time_signature.numerator,
+        meter_confidence=meta.time_signature.confidence,
+        sample_rate=meta.sample_rate,
+    )
 
 
 def _local_periods(beats: np.ndarray, reach: int = 4) -> np.ndarray:

@@ -8,6 +8,7 @@ from collections import defaultdict
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from importlib.util import find_spec
 from pathlib import Path
 from typing import Any, Literal
 
@@ -28,7 +29,15 @@ from stemsight.dsp.structure import find_sections
 from stemsight.models import tagger
 from stemsight.models.basic_pitch import NoteActivity, note_activity
 from stemsight.models.runtime import BUNDLED
-from stemsight.models.weights import MANIFEST, WeightError, default_cache, fetch, is_cached, is_offline
+from stemsight.models.weights import (
+    MANIFEST,
+    Weight,
+    WeightError,
+    default_cache,
+    fetch,
+    is_cached,
+    is_offline,
+)
 from stemsight.plugins import AudioBuffer, PluginContext
 from stemsight.plugins.base import Device
 from stemsight.plugins.registry import Registry, discover
@@ -121,6 +130,28 @@ def _choose(registry: Registry, kind: str, wanted: str | None, usual: Sequence[s
     return chosen + [registry.get(kind, name) for name in usual if name in known and name != wanted]
 
 
+def _usual(kind: str, options: Options) -> list[str]:
+    """The plugins tried for this quality, best first."""
+    deep = options.quality == "deep"
+    if kind == "separators":
+        return ["htdemucs", "dsp_hpss"] if deep else ["dsp_hpss"]
+    return ["mlx_whisper", "faster_whisper"] if deep else ["faster_whisper", "mlx_whisper"]
+
+
+def missing_weights(options: Options, registry: Registry) -> list[Weight]:
+    """Model files this analysis would have to download."""
+    cache = options.cache_dir or default_cache()
+    ctx = PluginContext("cpu", cache, {"quality": options.quality, **options.config})
+    needed: list[Weight] = []
+    for kind, wanted, on in (("separators", options.separator, True), ("asr_dictation", options.transcriber, options.speech)):
+        ready = (p for p in _choose(registry, kind, wanted, _usual(kind, options)) if p.availability(ctx).ok) if on else iter(())
+        if first := next(ready, None):
+            needed += first.downloads(ctx)
+    if options.quality == "deep" and find_spec("beat_this") and not is_offline():
+        needed.append(MANIFEST[BEATS])
+    return [w for w in needed if not is_cached(w, cache)]
+
+
 def _window(spans: Sequence[tuple[float, float]], n: int, sr: int) -> np.ndarray:
     """1 inside the spans and 0 outside, with short ramps between."""
     w = np.zeros(n, np.float32)
@@ -178,8 +209,6 @@ class _Analyzer:
         return build_grid(track, self.n, self.sr)
 
     def _neural_beats(self) -> BeatTrack | None:
-        from importlib.util import find_spec
-
         if find_spec("beat_this") is None:
             self.note("info", "BEATS_DSP", "beats", "beat_this is not installed, so the simpler beat tracker was used")
             return None
@@ -196,8 +225,7 @@ class _Analyzer:
         return track
 
     def separate(self) -> None:
-        usual = ["htdemucs", "dsp_hpss"] if self.options.quality == "deep" else ["dsp_hpss"]
-        plugins = _choose(self.registry, "separators", self.options.separator, usual)
+        plugins = _choose(self.registry, "separators", self.options.separator, _usual("separators", self.options))
         out = run_separation(
             AudioBuffer(self.mix, self.sr), plugins, self.devices, self.cache, dict(self.ctx.config), lambda f: self.progress("separating", f)
         )
@@ -230,8 +258,7 @@ class _Analyzer:
 
     def hear(self) -> tuple[Heard, bool]:
         """(what was said, whether it came from a vocal stem)."""
-        usual = ["mlx_whisper", "faster_whisper"] if self.options.quality == "deep" else ["faster_whisper", "mlx_whisper"]
-        plugins = _choose(self.registry, "asr_dictation", self.options.transcriber, usual) if self.options.speech else []
+        plugins = _choose(self.registry, "asr_dictation", self.options.transcriber, _usual("asr_dictation", self.options)) if self.options.speech else []
         vocals = [v.audio for v in self.by_role("vocals").values()]
         source = np.sum(vocals, axis=0) if vocals else self.mix
         self.used("silero_vad.onnx")
