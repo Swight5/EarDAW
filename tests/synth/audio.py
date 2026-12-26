@@ -49,10 +49,16 @@ def click_track(bpm: float, sec: float, sr: int = SR, accent: int = 4, start: fl
     return out, beats
 
 
+def ring_out(x: np.ndarray, sr: int = SR) -> np.ndarray:
+    """Fade the last 20 ms, because a sample that stops dead ends in an audible click."""
+    n = min(len(x), int(0.02 * sr))
+    return np.concatenate([x[:-n], x[-n:] * np.linspace(1, 0, n)])
+
+
 def kick(sr: int = SR) -> np.ndarray:
     t = np.arange(int(0.25 * sr)) / sr
     f = 50 + 110 * np.exp(-t * 35)
-    return 0.9 * np.sin(2 * np.pi * np.cumsum(f) / sr) * np.exp(-t * 16)
+    return ring_out(0.9 * np.sin(2 * np.pi * np.cumsum(f) / sr) * np.exp(-t * 16), sr)
 
 
 def _noise(n: int, lo: float, hi: float, seed: int, sr: int) -> np.ndarray:
@@ -66,26 +72,71 @@ def _noise(n: int, lo: float, hi: float, seed: int, sr: int) -> np.ndarray:
 def snare(sr: int = SR) -> np.ndarray:
     n = int(0.2 * sr)
     t = np.arange(n) / sr
-    return 0.45 * np.sin(2 * np.pi * 190 * t) * np.exp(-t * 28) + 0.5 * _noise(n, 900, 9000, 1, sr) * np.exp(-t * 22)
+    return ring_out(0.45 * np.sin(2 * np.pi * 190 * t) * np.exp(-t * 28) + 0.5 * _noise(n, 900, 9000, 1, sr) * np.exp(-t * 22), sr)
 
 
 def hihat(sr: int = SR) -> np.ndarray:
     n = int(0.06 * sr)
-    return 0.35 * _noise(n, 7500, 18000, 2, sr) * np.exp(-np.arange(n) / sr * 80)
+    return ring_out(0.35 * _noise(n, 7500, 18000, 2, sr) * np.exp(-np.arange(n) / sr * 80), sr)
 
 
 def tom(sr: int = SR) -> np.ndarray:
     t = np.arange(int(0.4 * sr)) / sr
     f = 130 + 40 * np.exp(-t * 20)
-    return 0.7 * np.sin(2 * np.pi * np.cumsum(f) / sr) * np.exp(-t * 9)
+    return ring_out(0.7 * np.sin(2 * np.pi * np.cumsum(f) / sr) * np.exp(-t * 9), sr)
 
 
 def cymbal(sr: int = SR) -> np.ndarray:
     n = int(1.2 * sr)
-    return 0.4 * _noise(n, 4000, 17000, 3, sr) * np.exp(-np.arange(n) / sr * 3)
+    return ring_out(0.4 * _noise(n, 4000, 17000, 3, sr) * np.exp(-np.arange(n) / sr * 3), sr)
 
 
 DRUMS = {"kick": kick, "snare": snare, "hihat": hihat, "tom": tom, "cymbal": cymbal}
+
+
+def random_kit(seed: int, sr: int = SR) -> dict[str, np.ndarray]:
+    """A drum kit with randomly drawn tuning, decay, brightness and level, within what real kits do."""
+    r = np.random.default_rng(seed)
+
+    def body(sec: float, base: float, drop: float, speed: float, decay: float) -> np.ndarray:
+        t = np.arange(int(sec * sr)) / sr
+        return np.sin(2 * np.pi * np.cumsum(base + drop * np.exp(-t * speed)) / sr) * np.exp(-t * decay)
+
+    def hiss(sec: float, lo: float, hi: float, decay: float) -> np.ndarray:
+        n = int(sec * sr)
+        return _noise(n, lo, hi, int(r.integers(1 << 30)), sr) * np.exp(-np.arange(n) / sr * decay)
+
+    k = body(0.4, r.uniform(42, 62), r.uniform(60, 180), r.uniform(25, 60), r.uniform(9, 22))
+    click = hiss(0.4, 1500, 6000, 300) * r.uniform(0, 0.25)
+    s_body = body(0.3, r.uniform(160, 240), r.uniform(0, 60), 40, r.uniform(20, 35))
+    s_wire = hiss(0.3, r.uniform(700, 1500), r.uniform(7000, 11000), r.uniform(14, 28))
+    kit = {
+        "kick": r.uniform(0.6, 0.95) * (k + click),
+        "snare": r.uniform(0.35, 0.8) * (r.uniform(0.4, 0.8) * s_body + r.uniform(0.6, 1.0) * s_wire),
+        "hihat": r.uniform(0.15, 0.45) * hiss(0.12, r.uniform(6000, 8500), 18000, r.uniform(45, 110)),
+        "tom": r.uniform(0.5, 0.8) * body(0.6, r.uniform(85, 170), r.uniform(15, 60), 20, r.uniform(6, 12)),
+        "cymbal": r.uniform(0.25, 0.5) * hiss(1.8, r.uniform(3000, 5000), 17000, r.uniform(1.8, 4)),
+    }
+    return {name: ring_out(x, sr) for name, x in kit.items()}
+
+
+def drum_pattern(kit: dict[str, np.ndarray], bpm: float, bars: int = 4, sr: int = SR, seed: int = 0) -> tuple[np.ndarray, list[tuple[float, str]]]:
+    """Kick, snare and hi-hat in eighths (often struck together), with a tom fill and crash at the end."""
+    r = np.random.default_rng(seed)
+    beat = 60 / bpm
+    hits = [(b * 4 * beat, "cymbal") for b in range(0, bars, 4)]
+    for bar in range(bars):
+        t0 = bar * 4 * beat
+        hits += [(t0 + b * beat, "kick") for b in (0, 2)] + [(t0 + b * beat, "snare") for b in (1, 3)]
+        hits += [(t0 + e * beat / 2, "hihat") for e in range(8) if e or bar % 4]
+        if r.random() < 0.5:
+            hits.append((t0 + 2.5 * beat, "kick"))
+    end = bars * 4 * beat
+    hits += [(end + i * beat / 2, "tom") for i in range(4)] + [(end + 2 * beat, "cymbal"), (end + 2 * beat, "kick")]
+    out = np.zeros(int((end + 4 * beat) * sr))
+    for t, d in hits:
+        place(out, kit[d] * r.uniform(0.7, 1.0), t + 0.1, sr)
+    return 0.7 * out / np.max(np.abs(out)), sorted((t + 0.1, d) for t, d in hits)
 
 
 def drum_loop(bpm: float = 120, bars: int = 4, sr: int = SR, fill: bool = False) -> tuple[np.ndarray, list[tuple[float, str]]]:

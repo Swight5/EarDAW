@@ -38,20 +38,23 @@ def pick_peaks(env: np.ndarray, delta: float = 0.08, gap_sec: float = 0.05) -> n
     return np.flatnonzero((e == maximum_filter1d(e, 2 * w + 1)) & (e > floor + delta))
 
 
-def attack_time(y: np.ndarray, sr: int, t: float, before: float = 0.04, after: float = 0.04) -> float | None:
-    """Where the sound near time `t` really starts: the steepest rise in level, or None if nothing rises."""
+def attack_time(y: np.ndarray, sr: int, t: float, before: float = 0.04, after: float = 0.04, smooth_ms: int = 4) -> float | None:
+    """Where the sound near time `t` really starts: the steepest rise in level, or None if nothing rises.
+
+    For low notes, set `smooth_ms` to at least one period, or the wave's own swing looks like an attack.
+    """
     hop = max(1, sr // 1000)
     a, b = int((t - before) * sr), int((t + after) * sr)
-    pad = 8 * hop
+    k = max(4, smooth_ms)
+    pad = 2 * k * hop
     seg = y[max(0, a - pad) : max(0, b + pad)].astype(np.float64)
-    if len(seg) < 4 * pad:
+    if len(seg) < (b - a) + pad // 2:
         return None
     lead = max(0, pad - a) if a < pad else 0  # samples missing before the start of the file
     seg = np.concatenate([np.zeros(lead), seg])
     origin = max(0, a - pad) - lead
     p = np.add.reduceat(seg**2, np.arange(0, len(seg), hop)) / hop
     level = np.log10(p + 1e-10 + 1e-4 * p.max())
-    k = 4
     rise = np.array([level[i : i + k].mean() - level[max(0, i - k) : i].mean() if i else 0.0 for i in range(len(level) - k + 1)])
     lo, hi = (a - origin) // hop, (b - origin) // hop
     window = rise[lo : hi + 1]
