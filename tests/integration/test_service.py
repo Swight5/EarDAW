@@ -15,7 +15,9 @@ from stemsight.plugins import (
     ConnectorPlugin,
     ContractViolation,
     ExporterPlugin,
+    PluginError,
     PluginUnavailable,
+    SeparatorPlugin,
 )
 from stemsight.plugins.registry import PluginEntry, PluginNotFound, discover
 from stemsight.plugins.testing import sample_analysis
@@ -36,6 +38,19 @@ def recording(tmp_path_factory):
 @pytest.fixture
 def service():
     return SceneService(discover(entry_points=False, user_dir=None))
+
+
+class NoAnswer(ExporterPlugin):
+    """Third-party code that fails at the first question."""
+
+    id, version, license, format_name = "no_answer", "1", "MIT", "x"
+
+    @classmethod
+    def availability(cls, ctx):
+        raise OSError("no driver")
+
+    def export(self, project, dest, ctx):
+        return []
 
 
 def add(service, kind, cls):
@@ -169,6 +184,11 @@ class TestExport:
         with pytest.raises(PluginUnavailable, match="printer"):
             service.export(sample, "missing", tmp_path / "out")
 
+    def test_an_exporter_that_crashes_when_asked_says_so(self, service, sample, tmp_path):
+        add(service, "exporters", NoAnswer)
+        with pytest.raises(PluginUnavailable, match="no_answer.*OSError: no driver"):
+            service.export(sample, "no_answer", tmp_path / "out")
+
 
 class TestConnectors:
     def test_they_run_while_connected_and_stop_even_after_an_error(self, service):
@@ -219,3 +239,29 @@ class TestDownloads:
         monkeypatch.setenv("STEMSIGHT_OFFLINE", "0")
         service = SceneService(discover(entry_points=False, user_dir=None), tmp_path)
         assert {w.name.split("/")[0] for w in service.downloads(Options())} == {"whisper-base-ct2"}
+
+    def test_a_separator_that_crashes_when_asked_is_passed_over(self, service):
+        class Broken(SeparatorPlugin):
+            id, version, license, stem_roles = "broken", "1", "MIT", {}
+            availability = NoAnswer.availability
+
+            def separate(self, mix, ctx):
+                return {}
+
+        add(service, "separators", Broken)
+        assert service.downloads(Options(separator="broken", speech=False)) == [], "the usual separator needs none"
+
+    def test_a_plugin_that_cannot_name_its_downloads_never_gets_to_fetch_them(self, service):
+        class Secretive(SeparatorPlugin):
+            id, version, license, stem_roles = "secretive", "1", "MIT", {}
+
+            @classmethod
+            def downloads(cls, ctx):
+                raise TypeError("oops")
+
+            def separate(self, mix, ctx):
+                return {}
+
+        add(service, "separators", Secretive)
+        with pytest.raises(PluginError, match="secretive.*TypeError: oops"):
+            service.downloads(Options(separator="secretive", speech=False))

@@ -5,7 +5,7 @@ import json
 import platform
 from importlib.util import find_spec
 
-from stemsight.plugins import CommandPlugin
+from stemsight.plugins import CommandPlugin, can_run
 
 
 class Doctor(CommandPlugin):
@@ -60,7 +60,7 @@ class Doctor(CommandPlugin):
             good, reasons = [], []
             for entry in registry.list(kind):
                 if entry.id not in skip:
-                    ready = entry.cls.availability(ctx)
+                    ready = can_run(entry.cls, ctx)
                     good.append(entry.id) if ready.ok else reasons.append(f"{entry.id}: {ready.reason}")
             return good, reasons
 

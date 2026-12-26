@@ -17,7 +17,7 @@ from typer.core import TyperGroup
 
 import stemsight
 from stemsight.models.weights import WeightError, model_list
-from stemsight.plugins import KINDS, PluginError
+from stemsight.plugins import KINDS, PluginError, can_run
 from stemsight.plugins.registry import PluginNotFound, discover
 from stemsight.project import BundleError
 from stemsight.service import Message, SceneService
@@ -353,7 +353,7 @@ def plugin_list(kind: Annotated[str | None, typer.Option(metavar="KIND", help=f"
     ctx = service.context()
     rows = [("KIND", "ID", "VERSION", "LICENSE", "STATE", "WHAT IT DOES")]
     for e in service.registry.list(kind):
-        ready = e.cls.availability(ctx)
+        ready = can_run(e.cls, ctx)
         rows.append((e.kind, e.id, e.version, e.license, "ready" if ready.ok else "missing", e.summary if ready.ok else ready.reason or ""))
     widths = [max(len(r[i]) for r in rows) for i in range(5)]
     for r in rows:

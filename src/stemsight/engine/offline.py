@@ -40,7 +40,7 @@ from stemsight.models.weights import (
     is_cached,
     is_offline,
 )
-from stemsight.plugins import AudioBuffer, PluginContext
+from stemsight.plugins import AudioBuffer, PluginContext, PluginError, can_run
 from stemsight.plugins.base import Device
 from stemsight.plugins.registry import Registry, discover
 from stemsight.schema import (
@@ -146,9 +146,14 @@ def missing_weights(options: Options, registry: Registry) -> list[Weight]:
     ctx = PluginContext("cpu", cache, {"quality": options.quality, **options.config})
     needed: list[Weight] = []
     for kind, wanted, on in (("separators", options.separator, True), ("asr_dictation", options.transcriber, options.speech)):
-        ready = (p for p in _choose(registry, kind, wanted, _usual(kind, options)) if p.availability(ctx).ok) if on else iter(())
+        ready = (p for p in _choose(registry, kind, wanted, _usual(kind, options)) if can_run(p, ctx).ok) if on else iter(())
         if first := next(ready, None):
-            needed += first.downloads(ctx)
+            try:
+                needed += first.downloads(ctx)
+            except PluginError:
+                raise
+            except Exception as e:  # going on would let it fetch files that nobody was asked about
+                raise PluginError(f"{first.id} crashed when asked what it needs to download ({type(e).__name__}: {e})") from e
     if options.quality == "deep" and find_spec("beat_this") and not is_offline():
         needed.append(MANIFEST[BEATS])
     return [w for w in needed if not is_cached(w, cache)]

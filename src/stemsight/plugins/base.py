@@ -120,6 +120,16 @@ class Plugin(ABC):
         """Release models. Always called, even after a crash."""
 
 
+def can_run(plugin: type[Plugin], ctx: PluginContext) -> Availability:
+    """Ask a plugin whether it works here. One that crashes over the question does not."""
+    try:
+        return plugin.availability(ctx)
+    except PluginUnavailable as e:
+        return Availability(False, str(e))
+    except Exception as e:  # third-party code may fail in any way
+        return Availability(False, f"crashed when asked whether it can run ({type(e).__name__}: {e})")
+
+
 class SeparatorPlugin(Plugin):
     """Splits a mix into stems. Never compute the residual: core does that from the saved files."""
 

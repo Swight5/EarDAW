@@ -15,6 +15,7 @@ from stemsight.plugins import (
     ExporterPlugin,
     PluginContext,
     PluginUnavailable,
+    can_run,
 )
 from stemsight.plugins.registry import Registry, discover
 from stemsight.project import ProjectReader, check_target
@@ -88,7 +89,7 @@ class SceneService:
 
     def _ready(self, kind: str, name: str, ctx: PluginContext) -> Any:
         cls = self.registry.get(kind, name)
-        ready = cls.availability(ctx)
+        ready = can_run(cls, ctx)
         if not ready.ok:
             raise PluginUnavailable(f"{name}: {ready.reason or 'not available here'}")
         return cls()

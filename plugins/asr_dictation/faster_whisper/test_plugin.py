@@ -3,7 +3,7 @@ from difflib import SequenceMatcher
 import numpy as np
 import pytest
 
-from stemsight.plugins import AudioBuffer
+from stemsight.plugins import AudioBuffer, PluginContext, PluginUnavailable
 from stemsight.plugins.testing import TranscriberContract, load_plugin
 from tests.synth.audio import SR
 from tests.synth.speech import speech_at
@@ -15,6 +15,23 @@ TIMES = [0.5 + 0.7 * i for i in range(9)]
 class TestPlugin(TranscriberContract):
     plugin_cls = load_plugin(__file__)
     config = {"quality": "fast"}
+
+    @pytest.mark.parametrize(
+        "config, model",
+        [
+            ({"quality": "fast"}, "whisper-base-ct2"),
+            ({"quality": "deep"}, "whisper-large-v3-turbo-ct2"),
+            ({"quality": "fast", "asr_model": "whisper-large-v3-turbo-ct2"}, "whisper-large-v3-turbo-ct2"),
+        ],
+    )
+    def test_which_model_it_uses(self, config, model, tmp_path):
+        ctx = PluginContext("cpu", tmp_path, config)
+        assert {w.name.split("/")[0] for w in self.plugin_cls.downloads(ctx)} == {model}
+
+    def test_an_unknown_model_is_refused_with_the_choices(self, tmp_path):
+        ctx = PluginContext("cpu", tmp_path, {"asr_model": "whisper-huge"})
+        with pytest.raises(PluginUnavailable, match="whisper-huge.*whisper-base-ct2, whisper-large-v3-turbo-ct2"):
+            self.plugin_cls.downloads(ctx)
 
     @pytest.mark.models
     def test_hears_a_sentence_and_when_each_word_is_said(self, plugin, ctx):

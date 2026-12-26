@@ -112,6 +112,11 @@ class TestDownloads:
         r = run("analyze", recording, "-o", tmp_path / "x", input="n\n")
         assert r.exit_code == 1 and not (tmp_path / "x").exists()
 
+    def test_a_mistyped_model_is_explained(self, recording, tmp_path):
+        r = run("analyze", recording, "-o", tmp_path / "x", "--transcriber", "faster_whisper", "--set", "asr_model=whisper-huge")
+        assert r.exit_code == 1 and "whisper-huge" in r.stderr and "whisper-base-ct2" in r.stderr and len(r.stderr.splitlines()) == 1
+        assert not (tmp_path / "x").exists()
+
     def test_the_missing_license_of_the_separation_model_is_spelled_out(self, recording, tmp_path):
         pytest.importorskip("demucs")
         r = run("analyze", recording, "-o", tmp_path / "x", "--quality", "deep", "--no-speech")
@@ -181,6 +186,17 @@ def test_plugins_are_listed_with_their_state():
     r = run("plugin", "list")
     assert r.exit_code == 0 and all(name in r.stdout for name in ("dsp_hpss", "midnight", "doctor", "MIT", "ready"))
     assert "midnight" not in run("plugin", "list", "--kind", "separators").stdout
+
+
+def test_a_plugin_that_crashes_when_asked_is_listed_with_the_reason(monkeypatch):
+    from stemsight.plugins.registry import PluginEntry, discover
+    from tests.integration.test_service import NoAnswer
+
+    registry = discover(entry_points=False, user_dir=None)
+    registry.entries["exporters", "no_answer"] = PluginEntry("exporters", "no_answer", "1", "MIT", "", "test", "here", NoAnswer)
+    monkeypatch.setattr("stemsight.service.discover", lambda: registry)
+    r = run("plugin", "list", "--kind", "exporters")
+    assert r.exit_code == 0 and "midi_bundle" in r.stdout and "missing" in r.stdout and "no driver" in r.stdout
 
 
 def test_commands_from_plugins_look_like_any_other():

@@ -35,6 +35,15 @@ class TestPlugin(CommandContract):
         text = capsys.readouterr().out
         assert "problem" in text and "/somewhere/bad" in text and "nope" in text
 
+    def test_a_recognizer_that_crashes_when_asked_is_reported(self, plugin, service, capsys, monkeypatch):
+        def crash(ctx):
+            raise OSError("no driver")
+
+        for entry in service.registry.list("asr_dictation"):
+            monkeypatch.setattr(entry.cls, "availability", crash)
+        assert plugin.run([], service, service.context()) == 0
+        assert "missing  speech" in (text := capsys.readouterr().out) and "OSError: no driver" in text
+
     def test_for_programs(self, plugin, service, capsys):
         plugin.run(["--json"], service, service.context())
         report = json.loads(capsys.readouterr().out)

@@ -14,7 +14,10 @@ MODELS = {"fast": "whisper-base-ct2", "deep": "whisper-large-v3-turbo-ct2"}
 
 
 def model_for(ctx) -> str:
-    return str(ctx.config.get("asr_model") or MODELS.get(str(ctx.config.get("quality")), MODELS["deep"]))
+    name = str(ctx.config.get("asr_model") or MODELS.get(str(ctx.config.get("quality")), MODELS["deep"]))
+    if name not in MODELS.values():
+        raise PluginUnavailable(f"there is no speech model {name!r}; choose from {', '.join(MODELS.values())}")
+    return name
 
 
 class FasterWhisper(TranscriberPlugin):
