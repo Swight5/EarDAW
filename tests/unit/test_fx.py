@@ -1,8 +1,29 @@
 import numpy as np
 import pytest
 
-from stemsight.dsp.fx import eq_balance, fx_profile, pan, rt60, spectral_centroid, thd, transient_sharpness, width
-from tests.synth.audio import SR, click_track, drum_loop, hihat, kick, noise_burst, place, reverb_tail, snare, stereo, tone
+from stemsight.dsp.fx import (
+    eq_balance,
+    fx_profile,
+    pan,
+    rt60,
+    spectral_centroid,
+    thd,
+    transient_sharpness,
+    width,
+)
+from tests.synth.audio import (
+    SR,
+    click_track,
+    drum_loop,
+    hihat,
+    kick,
+    noise_burst,
+    place,
+    reverb_tail,
+    snare,
+    stereo,
+    tone,
+)
 
 T = np.arange(3 * SR) / SR
 

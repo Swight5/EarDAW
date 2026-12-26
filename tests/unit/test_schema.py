@@ -4,8 +4,18 @@ import pytest
 from pydantic import ValidationError
 
 from stemsight.schema import (
-    ChordEvent, DrumEvent, NoteEvent, Scene, SceneInvalid, SfxEvent, SpeechEvent, Tag, Track,
-    UnclassifiedEvent, event_id, validate_scene,
+    ChordEvent,
+    DrumEvent,
+    NoteEvent,
+    Scene,
+    SceneInvalid,
+    SfxEvent,
+    SpeechEvent,
+    Tag,
+    Track,
+    UnclassifiedEvent,
+    event_id,
+    validate_scene,
 )
 from tests.unit.factories import minimal_scene
 

@@ -44,7 +44,7 @@ def note_activity(y: np.ndarray, batch: int = 16) -> NoteActivity:
     for first in range(0, windows, batch):
         ks = range(first, min(first + batch, windows))
         x = np.stack([padded[k * STEP * HOP : k * STEP * HOP + WINDOW] for k in ks])[:, :, None]
-        for name, y_out in zip(out, net.run(list(_OUTPUTS.values()), {net.get_inputs()[0].name: x}), strict=True):
+        for name, y_out in zip(out, map(np.asarray, net.run(list(_OUTPUTS.values()), {net.get_inputs()[0].name: x})), strict=True):
             for k, frames in zip(ks, y_out, strict=True):
                 out[name][k * STEP : k * STEP + FRAMES] += frames * _WEIGHT[:, None].astype(np.float32)
     return NoteActivity(**{k: v[PAD : PAD + total] for k, v in out.items()})

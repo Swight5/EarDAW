@@ -128,7 +128,7 @@ def _downbeats(y: np.ndarray, beats: np.ndarray) -> np.ndarray:
     """Bars start where accents, low notes and harmony changes line up. Chooses between 3 and 4 beats."""
     accent = _levels(y, beats, 0.05)  # level, not flux: flux is log-compressed and hides accents
     loudest = accent.max() + 1e-12
-    low = _levels(sosfilt(LOW_BAND, y), beats, 0.1) / loudest
+    low = _levels(np.asarray(sosfilt(LOW_BAND, y)), beats, 0.1) / loudest
     accent = accent / loudest
     change = np.concatenate([[0], 1 - np.sum((c := _beat_chroma(y, beats))[1:] * c[:-1], axis=1)])
     change[~np.any(c, axis=1)] = 0  # a silent beat is not a harmony change

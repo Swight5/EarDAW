@@ -1,4 +1,13 @@
-from stemsight.schema import CaptureSource, Meta, NullTestResult, Provenance, ResidualAudit, Scene, Track, TrackAudit
+from stemsight.schema import (
+    CaptureSource,
+    Meta,
+    NullTestResult,
+    Provenance,
+    ResidualAudit,
+    Scene,
+    Track,
+    TrackAudit,
+)
 
 
 def minimal_scene() -> Scene:

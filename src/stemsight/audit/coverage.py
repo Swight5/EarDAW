@@ -41,7 +41,7 @@ def _regions(mask: np.ndarray, power: np.ndarray, hop: int, n: int, sr: int) -> 
     out = []
     for s, e in runs(mask, max_gap=int(MIN_SEC / HOP_SEC)):
         if (e - s) * hop >= MIN_SEC * sr:
-            out.append((s * hop, min(e * hop, n), float(_db(np.mean(power[s:e])))))
+            out.append((s * hop, min(e * hop, n), float(_db(np.asarray(np.mean(power[s:e]))))))
     return out
 
 

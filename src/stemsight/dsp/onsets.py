@@ -15,7 +15,7 @@ HOP_SEC = HOP / RATE
 def resample(x: np.ndarray, sr: int, target: int = RATE) -> np.ndarray:
     """Mono in, mono float32 out."""
     y = np.asarray(x, np.float32)
-    return y if sr == target else soxr.resample(y, sr, target)
+    return y if sr == target else np.asarray(soxr.resample(y, sr, target))
 
 
 def flux(y: np.ndarray, fmin: float = 30.0, fmax: float = 11000.0, bands: int = 40) -> np.ndarray:

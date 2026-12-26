@@ -16,7 +16,14 @@ from scipy.io import wavfile
 
 from stemsight.audit.residual import null_test
 from stemsight.plugins import AudioBuffer
-from stemsight.schema import CritiqueReport, Scene, SceneInvalid, check_contract, validate_critique, validate_scene
+from stemsight.schema import (
+    CritiqueReport,
+    Scene,
+    SceneInvalid,
+    check_contract,
+    validate_critique,
+    validate_scene,
+)
 
 
 class BundleError(Exception):

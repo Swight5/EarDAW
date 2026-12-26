@@ -1,7 +1,14 @@
 import numpy as np
 import pytest
 
-from stemsight.dsp.loudness import crest_db, integrated_lufs, loudness_range, noise_floor_dbfs, rms_dbfs, true_peak_dbtp
+from stemsight.dsp.loudness import (
+    crest_db,
+    integrated_lufs,
+    loudness_range,
+    noise_floor_dbfs,
+    rms_dbfs,
+    true_peak_dbtp,
+)
 
 
 def sine(hz, dbfs, sec, sr, phase=0.0):

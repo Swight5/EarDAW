@@ -64,6 +64,8 @@ ignore = ["E501"]
 [tool.pyright]
 include = ["src"]
 pythonVersion = "3.11"
+venvPath = "."
+venv = ".venv"
 
 [tool.uv]
 # Intel Macs are not locked: Demucs there requires NumPy 1. Core still installs with pip.

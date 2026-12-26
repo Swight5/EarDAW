@@ -4,12 +4,19 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from itertools import product
 from pathlib import Path
-from typing import cast
 
 import numpy as np
 
-from stemsight.plugins import AudioBuffer, ContractViolation, PluginContext, PluginUnavailable, ResourceExhausted, SeparatorPlugin
+from stemsight.plugins import (
+    AudioBuffer,
+    ContractViolation,
+    PluginContext,
+    PluginUnavailable,
+    ResourceExhausted,
+    SeparatorPlugin,
+)
 from stemsight.plugins.base import Device
 from stemsight.schema import Diagnostic, Severity
 
@@ -63,7 +70,7 @@ def run_separation(
     safe_mix = AudioBuffer(guarded, mix.sample_rate, mix.start_sample)
 
     for cls in plugins:
-        for device, scale in [(d, s) for d in devices for s in SEGMENT_SCALES]:
+        for device, scale in product(devices, SEGMENT_SCALES):
             ctx = PluginContext(device=device, cache_dir=cache_dir, config={**(config or {}), "segment_scale": scale}, progress=progress)
             plugin: SeparatorPlugin | None = None
             try:
@@ -88,7 +95,7 @@ def run_separation(
             finally:
                 if plugin is not None:
                     _close(plugin, note)
-            out.stems, out.plugin_id, out.plugin, out.device = stems, cls.id, cls, cast(Device, device)
+            out.stems, out.plugin_id, out.plugin, out.device = stems, cls.id, cls, device
             out.roles = {name: cls.stem_roles[name] for name in stems}
             return out
     note("error", "NO_SEPARATION", "no separator succeeded; the whole mix is kept in the residual track")

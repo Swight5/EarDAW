@@ -107,10 +107,10 @@ class Plugin(ABC):
         """Cheap check for dependencies and hardware. Must not download anything."""
         return Availability(True)
 
-    def open(self, ctx: PluginContext) -> None:
+    def open(self, ctx: PluginContext) -> None:  # noqa: B027
         """Load models. Called once before use."""
 
-    def close(self) -> None:
+    def close(self) -> None:  # noqa: B027
         """Release models. Always called, even after a crash."""
 
 
