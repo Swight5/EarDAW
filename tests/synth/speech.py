@@ -71,3 +71,17 @@ def speech_at(text: str, times: list[float], sec: float, level: float = 0.5) -> 
     for clip, t in zip(spoken_words(text), times, strict=True):
         place(out, level * clip, t)
     return out
+
+
+def sung_phrase() -> np.ndarray:
+    """A macOS novelty voice singing real words to a tune (44.1 kHz mono). Skips where it is not installed."""
+    saved = CACHE / "good-news.npy"
+    if not saved.exists():
+        CACHE.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "x.wav"
+            cmd = ["say", "-v", "Good News", "--file-format=WAVE", "--data-format=LEF32@44100", "-o", str(out), "we are singing in the rain together tonight"]
+            if not shutil.which("say") or subprocess.run(cmd, capture_output=True, timeout=60).returncode or not out.exists():
+                pytest.skip("needs the macOS singing voice")
+            np.save(saved, sf.read(out, dtype="float32")[0])
+    return np.load(saved)

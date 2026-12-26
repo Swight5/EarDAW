@@ -52,6 +52,7 @@ packages = ["src/stemsight"]
 testpaths = ["tests", "plugins"]
 addopts = "-q --import-mode=importlib"
 pythonpath = ["src", "."]
+consider_namespace_packages = true  # so a plugin folder never hides the library it is named after
 markers = ["models: needs downloaded model weights"]
 
 [tool.ruff]

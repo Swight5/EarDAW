@@ -1,0 +1,4 @@
+[plugin]
+id = "mlx_whisper"
+class = "MlxWhisper"
+summary = "Whisper speech-to-text on the Mac GPU (Apple Silicon)"

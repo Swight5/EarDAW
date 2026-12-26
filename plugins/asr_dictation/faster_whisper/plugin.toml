@@ -1,0 +1,4 @@
+[plugin]
+id = "faster_whisper"
+class = "FasterWhisper"
+summary = "Whisper speech-to-text on the CPU or an NVIDIA GPU"

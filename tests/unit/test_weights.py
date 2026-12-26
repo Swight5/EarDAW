@@ -11,6 +11,12 @@ from stemsight.models.weights import MANIFEST, Weight, WeightError, fetch, fetch
 DATA = bytes(range(256)) * 4000  # 1 MB
 
 
+@pytest.fixture(autouse=True)
+def online(monkeypatch):
+    """These tests download from a server on this computer."""
+    monkeypatch.delenv("STEMSIGHT_OFFLINE", raising=False)
+
+
 @pytest.fixture
 def server():
     state = {"cuts": 0, "data": DATA, "requests": []}
