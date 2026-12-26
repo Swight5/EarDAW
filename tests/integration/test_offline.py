@@ -3,6 +3,7 @@
 import numpy as np
 import pytest
 
+from stemsight.audit.critique import critique
 from stemsight.engine.offline import Options, analyze_audio
 from stemsight.plugins import SeparatorPlugin
 from stemsight.plugins.registry import PluginEntry, discover
@@ -62,6 +63,13 @@ def bass_notes(analysis):
     return [(e.start_sec, e.midi_pitch) for e in events(analysis, "note", "bass")]
 
 
+def clashes(analysis, tune):
+    """Masking between kick and bass, measured on the separated stems and on the ones the song was made of."""
+    n = tune.audio.shape[1]
+    planted = {**analysis.audio, **{k: tune.stems[k][:, :n].astype(np.float32) for k in ("drums", "bass")}}
+    return [critique(analysis.scene, analysis.mix, audio, ["masking"]).findings for audio in (analysis.audio, planted)]
+
+
 @pytest.fixture(scope="module")
 def tune():
     return song(120, sfx_at=9.3)
@@ -109,6 +117,12 @@ class TestSong:
         truth = tune.stems["sfx"].mean(0)
         assert np.corrcoef(lane, truth)[0, 1] > 0.8
 
+    def test_kick_and_bass_really_clash_and_the_estimate_is_in_the_right_place(self, tune, tune_scene):
+        heard, truth = clashes(tune_scene, tune)
+        assert len(heard) == len(truth) >= 1
+        for a, b in zip(heard, truth, strict=True):
+            assert (a.bar_start, a.bar_end) == (b.bar_start, b.bar_end) and a.measured == pytest.approx(b.measured, abs=0.15)
+
     def test_events_sit_on_the_grid(self, tune_scene):
         kick = next(e for e in events(tune_scene, "drum_hit") if e.drum == "kick")
         assert (kick.position.bar, kick.position.beat) == (1, 1.0)
@@ -151,6 +165,8 @@ def test_deep_mode_hears_the_same_song_better(plugins, tune):
         assert f1([(e.start_sec, e.drum) for e in events(a, "drum_hit") if e.drum == drum], [h for h in tune.drums if h[1] == drum]) >= 0.9, drum
     near = [e for e in sounds(a) if abs(e.start_sec - tune.sfx[0]) <= 0.05]
     assert len(near) == 1 and near[0].end_sec == pytest.approx(tune.sfx[1], abs=0.15)
+    heard, truth = clashes(a, tune)
+    assert np.mean([f.measured for f in heard]) == pytest.approx(np.mean([f.measured for f in truth]), abs=0.08)
 
 
 class TestSpeech:

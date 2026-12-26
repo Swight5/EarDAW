@@ -112,6 +112,10 @@ def _trust(tracks: Sequence[Track]) -> float:
     return 0.7 if all(t.stem_method == "neural" for t in tracks) else 0.4
 
 
+def _caveat(tracks: Sequence[Track]) -> str:
+    return " (a rough estimate, because these stems come from the fast separation)" if _trust(tracks) < 0.5 else ""
+
+
 # -- clipping ------------------------------------------------------------------------------------------
 
 LSB = 1.01 / 32768  # samples this close count as equal, which allows for 16-bit files
@@ -235,7 +239,7 @@ def masking(s: Subject) -> list[Finding]:
             s.finding(
                 "masking", (a, b), "warning", _trust(drums + basses), [*drums, *basses],
                 measured=together, threshold=s.limits.masking, unit="overlap",
-                summary=f"Kick and bass share {together:.0%} of their energy between {LOW_HZ} and {HIGH_HZ} Hz, most of it around {worst:.0f} Hz",
+                summary=f"Kick and bass share {together:.0%} of their energy between {LOW_HZ} and {HIGH_HZ} Hz, most of it around {worst:.0f} Hz{_caveat(drums + basses)}",
                 suggestion=f"Dip the bass by 2 to 4 dB around {worst:.0f} Hz, duck it under the kick, or tune one of them away from the other.",
             )
         )  # fmt: skip
@@ -414,7 +418,7 @@ def buried_vocals(s: Subject) -> list[Finding]:
             s.finding(
                 "buried_vocals", (a, b), "warning", _trust(vocals), vocals,
                 measured=gap, threshold=s.limits.vocals_db, unit="dB",
-                summary=f"Between 1 and 4 kHz, where words are understood, the voice is {-gap:.0f} dB below everything else",
+                summary=f"Between 1 and 4 kHz, where words are understood, the voice is {-gap:.0f} dB below everything else{_caveat(vocals)}",
                 suggestion=f"Raise the voice by about {min(6.0, s.limits.vocals_db - gap):.0f} dB there, or dip the instruments by the same amount while it sounds.",
             )
         )  # fmt: skip

@@ -127,6 +127,7 @@ class TestMasking:
         kick, bass, times = kick_and_bass(36, 0.15)
         a, b = (found(report(kick + bass, {"drums": kick, "bass": bass}, kicks=times, method=m), "masking")[0] for m in ("neural", "dsp"))
         assert b.confidence < a.confidence < 1
+        assert "rough estimate" in b.summary and "rough" not in a.summary, "the text alone must not sound more certain than it is"
 
 
 class TestHum:
