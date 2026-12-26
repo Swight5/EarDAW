@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import os
 import shutil
 import subprocess
 import tempfile
@@ -25,10 +27,25 @@ def _engine() -> str:
     pytest.skip("needs macOS `say` or espeak-ng to make test speech")
 
 
+CACHE = Path(__file__).parents[2] / ".pytest_cache" / "speech"
+
+
 @lru_cache(maxsize=32)
 def spoken_words(text: str) -> tuple[np.ndarray, ...]:
-    """One clip per word, trimmed so that sample 0 is where the word becomes audible."""
-    words = text.split()
+    """One clip per word, trimmed so that sample 0 is where the word becomes audible. Kept between test runs."""
+    saved = CACHE / f"{_engine()}-{hashlib.sha256(text.encode()).hexdigest()[:16]}.npz"
+    if saved.exists():
+        with np.load(saved) as z:
+            return tuple(z[k] for k in sorted(z.files))
+    clips = _speak(text.split())
+    CACHE.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=CACHE, suffix=".npz", delete=False) as f:
+        np.savez(f, **{f"w{i:03d}": c for i, c in enumerate(clips)})
+    os.replace(f.name, saved)
+    return clips
+
+
+def _speak(words: list[str]) -> tuple[np.ndarray, ...]:
     with tempfile.TemporaryDirectory() as tmp:
         out = Path(tmp) / "x.wav"
         if _engine() == "say":

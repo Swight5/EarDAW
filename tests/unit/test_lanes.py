@@ -3,7 +3,7 @@ import pytest
 
 from stemsight.dsp.notes import Note
 from stemsight.separation.lanes import find_melody, split_melody
-from tests.synth.audio import SR, chord_progression, note_sequence, stereo
+from tests.synth.audio import chord_progression, note_sequence, stereo
 
 CHORDS = {"Em": (52, 55, 59, 64), "G": (55, 59, 62, 67), "D": (50, 54, 57, 62), "A": (52, 57, 61, 64)}
 TUNE = [(0.0, 0.45, 76), (0.5, 0.45, 79), (1.0, 0.95, 83), (2.0, 0.45, 79), (2.5, 0.45, 74), (3.25, 0.7, 71), (4.0, 0.9, 78), (5.0, 0.9, 74), (6.0, 0.45, 73), (6.5, 1.4, 76)]
