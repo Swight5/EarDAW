@@ -1,10 +1,12 @@
+import dataclasses
 import hashlib
 import http.server
 import threading
 
 import pytest
 
-from stemsight.models.weights import MANIFEST, Weight, WeightError, fetch
+from stemsight.models import weights
+from stemsight.models.weights import MANIFEST, Weight, WeightError, fetch, fetch_folder, folder_is_cached
 
 DATA = bytes(range(256)) * 4000  # 1 MB
 
@@ -52,6 +54,22 @@ def test_a_dropped_connection_resumes_where_it_stopped(tmp_path, server):
     server["cuts"] = 2
     assert fetch(weight(server["url"]), tmp_path, retry_delay=0).read_bytes() == DATA
     assert len(server["requests"]) == 3 and server["requests"][1] > 0
+
+
+def test_a_slow_flaky_download_never_gives_up_while_it_makes_progress(tmp_path, server):
+    server["cuts"] = 9  # far more drops than the attempt limit
+    assert fetch(weight(server["url"]), tmp_path, attempts=2, retry_delay=0).read_bytes() == DATA
+
+
+def test_a_model_folder_fetches_each_of_its_files(tmp_path, server, monkeypatch):
+    w = weight(server["url"])
+    monkeypatch.setattr(weights, "MANIFEST", {n: dataclasses.replace(w, name=n) for n in ("m/a.bin", "m/b.bin", "other/c.bin")})
+    assert not folder_is_cached("m", tmp_path)
+    folder = fetch_folder("m", tmp_path, retry_delay=0)
+    assert sorted(p.name for p in folder.iterdir()) == ["a.bin", "b.bin"]
+    assert folder_is_cached("m", tmp_path) and not folder_is_cached("other", tmp_path)
+    with pytest.raises(KeyError):
+        fetch_folder("missing", tmp_path)
 
 
 def test_wrong_content_is_rejected_and_never_cached(tmp_path, server):

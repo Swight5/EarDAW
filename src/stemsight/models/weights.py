@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import http.client
 import os
 import time
 import urllib.error
@@ -26,6 +27,13 @@ class Weight:
     license_note: str
 
 
+_HF = "https://huggingface.co"
+_BASE = f"{_HF}/Systran/faster-whisper-base/resolve/ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66"
+_TURBO = f"{_HF}/dropbox-dash/faster-whisper-large-v3-turbo/resolve/0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf"
+_TURBO_MLX = f"{_HF}/mlx-community/whisper-large-v3-turbo/resolve/a4aaeec0636e6fef84abdcbe3544cb2bf7e9f6fb"
+_WHISPER = "OpenAI Whisper, MIT. This CTranslate2 conversion is also marked MIT."
+_WHISPER_MLX = "OpenAI Whisper, MIT. The MLX conversion's own page states no license."
+
 MANIFEST: dict[str, Weight] = {
     w.name: w
     for w in [
@@ -37,6 +45,17 @@ MANIFEST: dict[str, Weight] = {
             None,
             "The Demucs code is MIT. The authors do not state a license for these weights.",
         ),
+        Weight("whisper-base-ct2/model.bin", f"{_BASE}/model.bin", "d01c3014881c9c6f3133c182f3d2887eb6ca1c789a7538c5c007196857a0a6a9", 145217532, "MIT", _WHISPER),
+        Weight("whisper-base-ct2/config.json", f"{_BASE}/config.json", "56a6d8110d311f19c8f0471e562832c7527f146b567275bfca59fcf7c184da9a", 2309, "MIT", _WHISPER),
+        Weight("whisper-base-ct2/tokenizer.json", f"{_BASE}/tokenizer.json", "fb7b63191e9bb045082c79fd742a3106a12c99513ab30df4a0d47fa6cb6fd0ab", 2203239, "MIT", _WHISPER),
+        Weight("whisper-base-ct2/vocabulary.txt", f"{_BASE}/vocabulary.txt", "34ce3fe1c5041027b3f8d42912270993f986dbc4bb34cf27f951e34a1e453913", 459861, "MIT", _WHISPER),
+        Weight("whisper-large-v3-turbo-ct2/model.bin", f"{_TURBO}/model.bin", "e76620f83d5f5b69efd3d87e3dc180c1bd21df9fbebacfd4335e5e1efcc018da", 1617884929, "MIT", _WHISPER),
+        Weight("whisper-large-v3-turbo-ct2/config.json", f"{_TURBO}/config.json", "b0253ea6c0d3bea6b1e19e91a02acfd3b53f4467362efcb5a3e6b16c9b3a9b7e", 2263, "MIT", _WHISPER),
+        Weight("whisper-large-v3-turbo-ct2/preprocessor_config.json", f"{_TURBO}/preprocessor_config.json", "7ccc62c6f2765af1f3b46c00c9b5894426835a05021c8b9c01eecb6dfb542711", 340, "MIT", _WHISPER),
+        Weight("whisper-large-v3-turbo-ct2/tokenizer.json", f"{_TURBO}/tokenizer.json", "297b13372ac43916285644fb9687add3cc62ee2a1adb60da3dc25cc94c1871fd", 2710337, "MIT", _WHISPER),
+        Weight("whisper-large-v3-turbo-ct2/vocabulary.json", f"{_TURBO}/vocabulary.json", "c69260f2ab26d659b7c398f9a2b2b48ed0df16c3b47d7326782fd9cba71690c1", 1068114, "MIT", _WHISPER),
+        Weight("whisper-large-v3-turbo-mlx/weights.safetensors", f"{_TURBO_MLX}/weights.safetensors", "951ed3fc1203e6a62467abb2144a96ce7eafca8fa77e3704fdb8635ff3e7f8a6", 1613977612, "MIT", _WHISPER_MLX),
+        Weight("whisper-large-v3-turbo-mlx/config.json", f"{_TURBO_MLX}/config.json", "b34fc29e4e11e0a25e812775dd67f4dd16fc2c8eb43d28ae25ff7d660ecb6379", 268, "MIT", _WHISPER_MLX),
     ]
 }
 
@@ -61,6 +80,18 @@ def is_cached(weight: Weight, cache: Path | None = None) -> bool:
     return p.is_file() and p.stat().st_size == weight.size
 
 
+def folder_files(name: str) -> list[Weight]:
+    """Every manifest file under `name/`: a model that needs several files."""
+    files = [w for w in MANIFEST.values() if w.name.startswith(f"{name}/")]
+    if not files:
+        raise KeyError(f"no model folder {name!r} in the weight manifest")
+    return files
+
+
+def folder_is_cached(name: str, cache: Path | None = None) -> bool:
+    return all(is_cached(w, cache) for w in folder_files(name))
+
+
 def _pull(weight: Weight, part: Path, progress: Callable[[float], None]) -> None:
     have = part.stat().st_size if part.exists() else 0
     req = urllib.request.Request(weight.url, headers={"User-Agent": "stemsight", **({"Range": f"bytes={have}-"} if have else {})})
@@ -77,27 +108,50 @@ def fetch(
     retry_delay: float = 2.0,
     progress: Callable[[float], None] = lambda _: None,
 ) -> Path:
-    """Return a verified local copy, downloading or resuming if needed."""
+    """Return a verified local copy, downloading or resuming if needed.
+
+    `attempts` counts tries that bring no new data, so a slow link that keeps dropping still finishes.
+    """
     w = MANIFEST[weight] if isinstance(weight, str) else weight
-    folder = (cache or default_cache()) / "weights"
-    path, part = folder / w.name, folder / f"{w.name}.part"
+    path = (cache or default_cache()) / "weights" / w.name
+    part = path.with_name(path.name + ".part")
     if path.is_file() and path.stat().st_size == w.size and _sha(path) == w.sha256:
         return path
     if is_offline():
         raise WeightError(f"{w.name} is not downloaded and STEMSIGHT_OFFLINE is set (offline mode)")
-    folder.mkdir(parents=True, exist_ok=True)
+    path.parent.mkdir(parents=True, exist_ok=True)
     error: Exception | None = None
-    for attempt in range(attempts):
+    failed = 0
+    size = part.stat().st_size if part.exists() else 0
+    while failed < attempts:
+        before = size
         try:
             _pull(w, part, progress)
-        except (OSError, urllib.error.URLError) as e:
+        except (OSError, urllib.error.URLError, http.client.HTTPException) as e:
             error = e
         size = part.stat().st_size if part.exists() else 0
+        failed = 0 if size > before else failed + 1
         if size >= w.size:
             if size == w.size and _sha(part) == w.sha256:
                 os.replace(part, path)
                 return path
             part.unlink()
             raise WeightError(f"{w.name} failed its checksum and was deleted; nothing was cached")
-        time.sleep(retry_delay * (attempt + 1))
+        time.sleep(retry_delay * (failed + 1))
     raise WeightError(f"could not download {w.url} after {attempts} attempts: {error or 'connection closed early'}")
+
+
+def fetch_folder(
+    name: str,
+    cache: Path | None = None,
+    attempts: int = 6,
+    retry_delay: float = 2.0,
+    progress: Callable[[float], None] = lambda _: None,
+) -> Path:
+    """Fetch every file of a multi-file model and return its folder."""
+    files = folder_files(name)
+    total, done = sum(w.size for w in files), 0
+    for w in files:
+        fetch(w, cache, attempts, retry_delay, lambda f, w=w, done=done: progress((done + f * w.size) / total))  # type: ignore[misc]
+        done += w.size
+    return (cache or default_cache()) / "weights" / name
