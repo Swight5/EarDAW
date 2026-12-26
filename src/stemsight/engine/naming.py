@@ -81,8 +81,12 @@ class Namer:
 
         Amid music, a tone is far more likely a missed note than a heartbeat or a telephone.
         """
+        return [t for t in self.hints(tags, in_music) if t.confidence >= NAMED and t.source not in self.shapes]
+
+    def hints(self, tags: list[Tag], in_music: bool = False) -> list[Tag]:
+        """What an unknown sound resembles, shapes included, leaving out labels that fit almost anything."""
         skip = _UNTELLING | _LONE_TONES if in_music else _UNTELLING
-        return [t for t in tags if t.confidence >= NAMED and t.source not in self.shapes and t.label not in skip]
+        return [t for t in tags if t.label not in skip]
 
     def instruments(self, tags: list[Tag]) -> list[Tag]:
         """The best three tags for a whole track, leaving out labels that fit any music."""

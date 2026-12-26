@@ -24,3 +24,9 @@ def test_a_low_note_in_music_is_not_called_a_heartbeat(namer):
     tags = ("Heart murmur", 0.6), ("Sine wave", 0.5), ("Busy signal", 0.4), ("Glass", 0.3)
     assert named(namer, *tags, in_music=True) == ["Glass"]
     assert named(namer, *tags) == ["Heart murmur", "Sine wave", "Busy signal", "Glass"]
+
+
+def test_hints_leave_out_what_says_nothing(namer):
+    tags = [Tag(label=label, confidence=0.2, source="panns") for label in ("Music", "Heart murmur", "Rustle", "Echo")]
+    assert [t.label for t in namer.hints(tags, in_music=True)] == ["Rustle"]
+    assert [t.label for t in namer.hints(tags)] == ["Heart murmur", "Rustle"]

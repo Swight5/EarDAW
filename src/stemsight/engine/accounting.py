@@ -126,7 +126,7 @@ def _leftover(clock: Clock, track: str, audio: np.ndarray, region: Region, reaso
     if names := namer.names(tags, in_music):
         return sfx_event(clock, track, a / clock.sr, b / clock.sr, names, level, "residual_audit" if track == "residual" else "coverage_audit")
     centroid = spectral_centroid(clip, clock.sr).value or 0.0
-    return unclassified_event(clock, track, a / clock.sr, b / clock.sr, reason, level, centroid, tags)
+    return unclassified_event(clock, track, a / clock.sr, b / clock.sr, reason, level, centroid, namer.hints(tags, in_music))
 
 
 def balance(

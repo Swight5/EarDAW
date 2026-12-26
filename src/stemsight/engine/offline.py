@@ -397,14 +397,15 @@ class _Analyzer:
         for e, i in zip(found, inside, strict=True):
             a, b = max(0, int((e.start - 0.02) * self.sr)), min(self.n, int((e.end + 0.03) * self.sr))
             tags = namer.tags((own + lifted)[:, a:b], self.sr)[:5]
-            names = namer.names(tags, content.is_musical((e.start + e.end) / 2))
+            in_music = content.is_musical((e.start + e.end) / 2)
+            names = namer.names(tags, in_music)
             if not names and e.tonal and i.stems:
                 continue  # possibly a note the transcriber missed, so it stays where it is
             kept.append(i)
             self.events["sfx_foley"].append(
                 sfx_event(clock, "sfx_foley", e.start, e.end, names, e.level_dbfs, "effect_finder")
                 if names
-                else unclassified_event(clock, "sfx_foley", e.start, e.end, "low_confidence", e.level_dbfs, e.centroid_hz, tags)
+                else unclassified_event(clock, "sfx_foley", e.start, e.end, "low_confidence", e.level_dbfs, e.centroid_hz, namer.hints(tags, in_music))
             )
         if len(kept) < len(inside):
             lifted, rest = take_out(parts, kept, self.sr, [*known, *notes])
