@@ -181,6 +181,12 @@ class PluginContract:
         assert re.fullmatch(r"[a-z][a-z0-9_]*", self.plugin_cls.id)
         assert self.plugin_cls.version and self.plugin_cls.license
 
+    def test_downloads_are_pinned_and_mention_their_license(self, ctx: PluginContext) -> None:
+        for w in self.plugin_cls.downloads(ctx):
+            assert w.url.startswith("https://") and re.fullmatch(r"[0-9a-f]{64}", w.sha256) and w.size > 0
+            assert w.license or w.license_note, f"{w.name}: say so when the authors state no license"
+            assert not Path(w.name).is_absolute() and ".." not in Path(w.name).parts
+
     def test_close_is_safe_without_open(self) -> None:
         p = self.plugin_cls()
         p.close()

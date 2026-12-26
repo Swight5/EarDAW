@@ -1,9 +1,12 @@
-import av
+import shutil
+from pathlib import Path
+
 import numpy as np
 import pytest
 import soundfile as sf
 
 from stemsight.ingest import AudioFileError, load_audio
+from stemsight.ingest.files import converters
 from tests.synth.audio import SR, click_track, stereo
 
 CLICKS, BEATS = click_track(120, 4)
@@ -39,19 +42,30 @@ def test_lossy_formats_stay_time_aligned(tmp_path, ext, fmt, sub):
     assert abs(a.samples.shape[1] / SR - 4) < 0.06
 
 
-def test_m4a_decodes_without_a_system_ffmpeg_and_stays_aligned(tmp_path, monkeypatch):
-    monkeypatch.setenv("PATH", "")
-    p = tmp_path / "a.m4a"
-    with av.open(str(p), "w") as c:
-        s = c.add_stream("aac", rate=SR, layout="stereo")
-        for i in range(0, X.shape[1], 1024):
-            f = av.AudioFrame.from_ndarray(np.ascontiguousarray(X[:, i : i + 1024]), format="fltp", layout="stereo")
-            f.sample_rate, f.pts = SR, i
-            c.mux(s.encode(f))
-        c.mux(s.encode(None))
-    a = load_audio(p)
-    assert a.codec == "aac" and a.samples.shape[0] == 2 and a.sample_rate == SR
-    assert abs(first_click(a.samples, SR) - 0.1) < 0.005
+M4A = Path(__file__).parents[1] / "fixtures" / "clicks.m4a"  # CLICKS, encoded by afconvert
+
+
+@pytest.mark.parametrize("converter", ["afconvert", "ffmpeg", "av"])
+def test_m4a_goes_through_a_converter_the_computer_has_and_stays_aligned(monkeypatch, converter):
+    if converter not in converters():
+        pytest.skip(f"{converter} is not on this computer")
+    monkeypatch.setattr("stemsight.ingest.files.converters", lambda: [converter])
+    a = load_audio(M4A)
+    assert a.codec == "m4a" and a.samples.shape[0] == 2 and a.sample_rate == SR and a.samples.dtype == np.float32
+    assert abs(first_click(a.samples, SR) - 0.1) < 0.005 and abs(a.samples.shape[1] / SR - 4) < 0.06
+
+
+def test_without_a_converter_the_error_says_what_to_install(monkeypatch):
+    monkeypatch.setattr("stemsight.ingest.files.converters", lambda: [])
+    with pytest.raises(AudioFileError, match=r"clicks\.m4a.*ffmpeg.*stemsight\[media\]"):
+        load_audio(M4A)
+
+
+@pytest.mark.parametrize("name", ["-rf.m4a", "a b'c.m4a", "http:x.m4a"])
+def test_odd_file_names_are_only_names(tmp_path, monkeypatch, name):
+    shutil.copy(M4A, tmp_path / name)
+    monkeypatch.chdir(tmp_path)
+    assert load_audio(name).samples.shape[0] == 2
 
 
 def test_mono_stays_mono(tmp_path):

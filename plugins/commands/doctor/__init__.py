@@ -37,7 +37,7 @@ class Doctor(CommandPlugin):
 
         print(f"StemSight {stemsight.__version__} · Python {platform.python_version()} · {platform.platform()} · {', '.join(devices())}\n")
         for status, name, detail in checks:
-            print(f"{status:<9}{name:<15} {detail}")
+            print(f"{status:<9}{name:<16}{detail}")
         print(f"\nModels in {service.cache_dir / 'weights'}")
         for m in models:
             print(f"  {m.name:<29}{m.size / 1e6:>7.0f} MB   {m.license or 'license not stated':<20}{'downloaded' if m.cached else 'not downloaded'}")
@@ -45,11 +45,15 @@ class Doctor(CommandPlugin):
 
     def _checks(self, service, ctx):
         from stemsight.engine.offline import devices
+        from stemsight.ingest import files
         from stemsight.models.runtime import BUNDLED, DATA
 
         registry, out = service.registry, []
         lost = [name for name in BUNDLED if not (DATA / name).is_file()]
         out.append(("problem", "fast analysis", f"missing files: {', '.join(lost)}; install StemSight again") if lost else ("ok", "fast analysis", "works without any download"))
+
+        tools = files.converters()
+        out.append(("ok", "M4A and video", f"through {tools[0]}") if tools else ("missing", "M4A and video", "install ffmpeg, or run: pip install 'stemsight[media]'"))
 
         def usable(kind, skip=()):
             """(ids that work here, reasons for the rest)"""

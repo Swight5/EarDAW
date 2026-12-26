@@ -21,6 +21,14 @@ class TestPlugin(CommandContract):
         assert "ok       fast analysis" in text and "not downloaded" in text and "whisper-base-ct2" in text
         assert "license not stated" in text, "people should know before they download"
 
+    def test_it_says_whether_m4a_files_can_be_read(self, plugin, service, capsys, monkeypatch):
+        monkeypatch.setattr("stemsight.ingest.files.converters", lambda: ["afconvert", "ffmpeg"])
+        plugin.run([], service, service.context())
+        assert "ok       M4A and video   through afconvert" in capsys.readouterr().out
+        monkeypatch.setattr("stemsight.ingest.files.converters", lambda: [])
+        assert plugin.run([], service, service.context()) == 0, "WAV, FLAC, OGG and MP3 still work"
+        assert "missing  M4A and video   install ffmpeg, or run: pip install 'stemsight[media]'" in capsys.readouterr().out
+
     def test_a_broken_plugin_makes_it_fail(self, plugin, service, capsys):
         service.registry.problems.append(PluginProblem("exporters", "/somewhere/bad", "SyntaxError: nope"))
         assert plugin.run([], service, service.context()) == 1

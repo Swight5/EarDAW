@@ -1,14 +1,23 @@
-"""Decodes audio files to float32 (channels, frames) at their own sample rate. Needs no system ffmpeg."""
+"""Decodes audio files to float32 (channels, frames) at their own sample rate.
+
+libsndfile reads WAV, FLAC, OGG, MP3, AIFF and CAF. Other formats, such as M4A and the sound of a video, go through a
+converter that is already on the computer: `afconvert`, which every Mac has, an installed `ffmpeg`, or PyAV. PyAV is not
+part of core, because the FFmpeg inside its wheels includes GPL libraries.
+"""
 
 from __future__ import annotations
 
+import shutil
+import subprocess
+import tempfile
 from dataclasses import dataclass, field
+from importlib.util import find_spec
 from pathlib import Path
 
 import numpy as np
-import soundfile as sf
 
 MIN_RATE, MAX_RATE = 8000, 192000
+CONVERT_TIMEOUT_SEC = 900
 
 
 class AudioFileError(ValueError):
@@ -23,10 +32,31 @@ class LoadedAudio:
     notes: list[str] = field(default_factory=list)
 
 
+def converters() -> list[str]:
+    """What this computer has for the formats that libsndfile cannot read, best first."""
+    return [name for name in ("afconvert", "ffmpeg") if shutil.which(name)] + (["av"] if find_spec("av") else [])
+
+
 def _soundfile(path: Path) -> LoadedAudio:
+    import soundfile as sf
+
     with sf.SoundFile(path) as f:
         x = f.read(dtype="float32", always_2d=True).T
         return LoadedAudio(np.ascontiguousarray(x), f.samplerate, f"{f.format}/{f.subtype}".lower())
+
+
+def _program(name: str, path: Path) -> LoadedAudio:
+    with tempfile.TemporaryDirectory(prefix="stemsight-") as folder:
+        out = Path(folder) / "audio.caf"
+        if name == "afconvert":
+            args = ["-f", "caff", "-d", "LEF32", str(path), str(out)]
+        else:  # "file:" and the whitelist keep a name or a playlist from opening a network address
+            args = ["-nostdin", "-v", "error", "-protocol_whitelist", "file", "-i", f"file:{path}", "-map", "0:a:0", "-c:a", "pcm_f32le", "-f", "caf", str(out)]  # fmt: skip
+        done = subprocess.run([shutil.which(name) or name, *args], capture_output=True, stdin=subprocess.DEVNULL, timeout=CONVERT_TIMEOUT_SEC)
+        if done.returncode or not out.exists():
+            said = (done.stderr or done.stdout).decode("utf-8", "replace").strip().splitlines()
+            raise AudioFileError(said[-1] if said else f"{name} stopped with code {done.returncode}")
+        return _soundfile(out)
 
 
 def _pyav(path: Path) -> LoadedAudio:
@@ -34,19 +64,36 @@ def _pyav(path: Path) -> LoadedAudio:
 
     with av.open(str(path)) as container:
         if not container.streams.audio:
-            raise AudioFileError(f"{path.name} has no audio stream")
+            raise AudioFileError("it has no audio stream")
         stream = container.streams.audio[0]
-        codec, rate = stream.codec_context.name, stream.codec_context.sample_rate
+        rate = stream.codec_context.sample_rate
         resampler = av.AudioResampler(format="fltp", layout=stream.codec_context.layout.name, rate=rate)
         parts = [out.to_ndarray() for frame in container.decode(stream) for out in resampler.resample(frame)]
         parts += [out.to_ndarray() for out in resampler.resample(None)]
     if not parts:
-        raise AudioFileError(f"{path.name} contains no audio")
-    return LoadedAudio(np.concatenate(parts, axis=1).astype(np.float32), rate, codec)
+        raise AudioFileError("it contains no audio")
+    return LoadedAudio(np.concatenate(parts, axis=1).astype(np.float32), rate, "")
+
+
+def _convert(path: Path) -> LoadedAudio:
+    names, reason = converters(), ""
+    if not names:
+        raise AudioFileError(f"cannot decode {path.name}: this needs ffmpeg (https://ffmpeg.org). Install it, or run: pip install 'stemsight[media]'")
+    for name in names:
+        try:
+            audio = _pyav(path) if name == "av" else _program(name, path)
+        except Exception as e:  # every converter fails in its own way; the next one may still read the file
+            reason = str(e)
+        else:
+            audio.codec = path.suffix.lstrip(".").lower() or "unknown"
+            return audio
+    raise AudioFileError(f"cannot decode {path.name}: {reason}")
 
 
 def load_audio(path: str | Path) -> LoadedAudio:
-    path = Path(path)
+    import soundfile as sf
+
+    path = Path(path).absolute()  # so that no program takes a file name for an option
     if path.is_dir():
         raise AudioFileError(f"{path} is a folder, not an audio file")
     if not path.exists():
@@ -54,12 +101,7 @@ def load_audio(path: str | Path) -> LoadedAudio:
     try:
         audio = _soundfile(path)
     except (sf.LibsndfileError, RuntimeError):
-        try:
-            audio = _pyav(path)
-        except AudioFileError:
-            raise
-        except Exception as e:  # PyAV raises many error types for damaged files
-            raise AudioFileError(f"cannot decode {path.name}: {e}") from e
+        audio = _convert(path)
     x = audio.samples
     if x.shape[1] == 0:
         raise AudioFileError(f"{path.name} contains no audio")
