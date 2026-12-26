@@ -228,3 +228,26 @@ def song(bpm: float = 120, sfx_at: float | None = 9.3, sr: int = SR, repeats: in
         sfx = (sfx_at, sfx_at + 0.4)
     mix = sum(stems.values())
     return Song(stereo(np.asarray(mix) * 0.6), {k: stereo(v * 0.6) for k, v in stems.items()}, truth, hits, bpm, sfx)
+
+
+def effect(name: str, sr: int = SR) -> np.ndarray:
+    """Sounds no instrument in `song` makes: a hiss, a falling laser, a low boom and a crackle."""
+    r = np.random.default_rng(21)
+
+    def t(sec: float) -> np.ndarray:
+        return np.arange(int(sec * sr)) / sr
+
+    if name == "burst":
+        return noise_burst(0.4, sr=sr)
+    if name == "laser":
+        u = t(0.35)
+        return fade(0.4 * np.sin(2 * np.pi * np.cumsum(5000 * np.exp(-5 * u) + 300) / sr), sr)
+    if name == "boom":
+        u = t(0.9)
+        return fade(0.6 * _noise(len(u), 40, 400, 22, sr) * np.exp(-3 * u), sr)
+    if name == "crackle":
+        out = np.zeros(int(0.5 * sr))
+        for at in np.sort(r.uniform(0, 0.45, 25)):
+            place(out, r.uniform(0.3, 0.8) * r.standard_normal(int(0.004 * sr)), float(at), sr)
+        return fade(0.5 * out, sr)
+    raise KeyError(name)
