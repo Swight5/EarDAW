@@ -1,4 +1,6 @@
 import shutil
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 import numpy as np
@@ -66,6 +68,39 @@ def test_odd_file_names_are_only_names(tmp_path, monkeypatch, name):
     shutil.copy(M4A, tmp_path / name)
     monkeypatch.chdir(tmp_path)
     assert load_audio(name).samples.shape[0] == 2
+
+
+@pytest.fixture
+def website():
+    """(address, list of the paths that were asked for)"""
+    asked = []
+
+    class Page(BaseHTTPRequestHandler):
+        def do_GET(self):
+            asked.append(self.path)
+            self.send_error(404)
+
+        def log_message(self, *_):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Page)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{server.server_port}", asked
+    server.shutdown()
+    server.server_close()
+
+
+@pytest.mark.parametrize("converter", ["afconvert", "ffmpeg", "av"])
+def test_a_playlist_cannot_reach_the_network(tmp_path, monkeypatch, website, converter):
+    if converter not in converters():
+        pytest.skip(f"{converter} is not on this computer")
+    monkeypatch.setattr("stemsight.ingest.files.converters", lambda: [converter])
+    address, asked = website
+    trap = tmp_path / "song.m3u8"
+    trap.write_text(f"#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\n{address}/part.ts\n#EXT-X-ENDLIST\n")
+    with pytest.raises(AudioFileError, match="cannot decode"):
+        load_audio(trap)
+    assert asked == []
 
 
 def test_mono_stays_mono(tmp_path):
