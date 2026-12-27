@@ -1,8 +1,11 @@
+import sys
+import types
+
 import numpy as np
 import pytest
 
 from stemsight.dsp.grid import BeatGrid
-from stemsight.dsp.rhythm import BeatTrack, build_grid, track_beats_dsp
+from stemsight.dsp.rhythm import BeatTrack, build_grid, regular_beats, track_beats_dsp, track_beats_neural
 from tests.synth.audio import SR, chord_progression, click_track, drum_loop
 
 BPMS = [60, 66.7, 75, 90, 100, 120, 128, 140, 160, 174, 180]
@@ -76,14 +79,14 @@ def test_local_tempo_follows_a_speed_change():
     beats = [0.1]
     while beats[-1] < 20:
         beats.append(beats[-1] + 60 / (100 + beats[-1]))  # 100 to 120 BPM
-    grid = build_grid(type("T", (), dict(beats=np.array(beats), downbeats=np.array(beats[::4]), confidence=1.0))(), 20 * SR, SR)
+    grid = build_grid(BeatTrack(np.array(beats), np.array(beats[::4]), 1.0), 20 * SR, SR)
     assert grid.local_bpm[2] == pytest.approx(100, rel=0.02)
     assert grid.local_bpm[-3] == pytest.approx(119, rel=0.02)
 
 
 def grid_at(bpm=120, start=0.0, sec=8.0, meter=4, first_down=0):
     beats = np.arange(start, sec, 60 / bpm)
-    return build_grid(type("T", (), dict(beats=beats, downbeats=beats[first_down::meter], confidence=1.0))(), int(sec * SR), SR)
+    return build_grid(BeatTrack(beats, beats[first_down::meter], 1.0), int(sec * SR), SR)
 
 
 def test_position_is_bar_beat_and_offset_from_the_16th_grid():
@@ -108,7 +111,7 @@ def test_pickup_beats_are_bar_zero():
 
 def test_grid_covers_the_whole_file_with_lower_confidence_where_extrapolated():
     beats = np.arange(4.0, 12.0, 0.5)
-    g = build_grid(type("T", (), dict(beats=beats, downbeats=beats[::4], confidence=0.8))(), 16 * SR, SR)
+    g = build_grid(BeatTrack(beats, beats[::4], 0.8), 16 * SR, SR)
     assert g.beats[0] < 0.5 and g.beats[-1] > 15.4
     assert g.confidence[0] < 0.4 < g.confidence[len(g.beats) // 2]
     assert g.bar_numbers.min() in (0, 1)
@@ -117,14 +120,14 @@ def test_grid_covers_the_whole_file_with_lower_confidence_where_extrapolated():
 def test_one_wrong_downbeat_does_not_shift_every_later_bar():
     beats = np.arange(0, 32, 0.5)
     downs = np.sort(np.append(np.delete(beats[::4], 3), beats[13]))
-    g = build_grid(type("T", (), dict(beats=beats, downbeats=downs, confidence=1.0))(), 32 * SR, SR)
+    g = build_grid(BeatTrack(beats, downs, 1.0), 32 * SR, SR)
     np.testing.assert_array_equal(g.beat_numbers[:64], np.tile([1, 2, 3, 4], 16))
 
 
 def test_a_real_meter_shift_is_followed():
     beats = np.arange(0, 40, 0.5)
     downs = np.concatenate([beats[0:32:4], beats[34::4]])  # one extra half bar at beat 32
-    g = build_grid(type("T", (), dict(beats=beats, downbeats=downs, confidence=1.0))(), 40 * SR, SR)
+    g = build_grid(BeatTrack(beats, downs, 1.0), 40 * SR, SR)
     assert g.beat_numbers[34] == 1 and g.beat_numbers[38] == 1
 
 
@@ -154,3 +157,63 @@ def test_beats_missed_at_the_start_are_restored_despite_rounding(missed):
 def test_a_file_that_starts_well_after_a_beat_does_not_get_one_at_zero():
     grid = build_grid(BeatTrack(0.35 + 0.5 * np.arange(20), 0.35 + 2.0 * np.arange(5), 1.0), 10 * 48000, 48000)
     assert grid.beats[0] == pytest.approx(0.35) and grid.bar_of(0) == 0
+
+
+class TestTidyingTheBeatsOfANetwork:
+    """beat_this marks beats one by one, so in busy passages it also marks some that break the pulse."""
+
+    STEADY = 0.3 + np.arange(120) * 60 / 130
+
+    @staticmethod
+    def same(got, truth, tol=0.012):
+        return len(got) == len(truth) and np.max(np.abs(got - truth)) <= tol
+
+    def test_a_steady_pulse_is_left_alone(self):
+        beats, filled = regular_beats(self.STEADY)
+        assert self.same(beats, self.STEADY, 0) and not filled.any()
+
+    def test_stray_beats_are_dropped(self):
+        stray = self.STEADY[[17, 40, 41, 77, 90, 118]] + np.array([0.1, 0.36, 0.09, 0.2, 0.3, 0.07])
+        beats, filled = regular_beats(np.sort(np.concatenate([self.STEADY, stray])))
+        assert self.same(beats, self.STEADY, 0) and not filled.any()
+
+    def test_a_stretch_in_double_time_keeps_the_pulse(self):
+        halves = (self.STEADY[85:-1] + self.STEADY[86:]) / 2
+        assert self.same(regular_beats(np.sort(np.concatenate([self.STEADY, halves])))[0], self.STEADY, 0)
+
+    def test_missing_beats_are_filled_in_and_marked(self):
+        lost = np.isin(np.arange(120), [20, 50, 51, 52, 99])
+        beats, filled = regular_beats(self.STEADY[~lost])
+        assert self.same(beats, self.STEADY) and filled.tolist() == lost.tolist()
+
+    @pytest.mark.parametrize("first, last", [(100, 135), (150, 105)])
+    def test_a_real_change_of_tempo_is_followed(self, first, last):
+        beats = np.cumsum(60 / np.linspace(first, last, 100))
+        got, filled = regular_beats(beats)
+        assert self.same(got, beats, 0) and not filled.any()
+
+    def test_a_new_tempo_after_the_break_is_followed(self):
+        beats = np.concatenate([np.arange(60) * 60 / 84, 60 * 60 / 84 + np.arange(80) * 60 / 124])
+        assert self.same(regular_beats(beats)[0], beats, 0)
+
+    def test_human_timing_is_kept(self):
+        human = self.STEADY + np.random.default_rng(3).normal(0, 0.02, 120)
+        got, filled = regular_beats(human)
+        assert self.same(got, human, 0) and not filled.any()
+
+    def test_a_pause_does_not_cost_the_part_before_it(self):
+        beats = np.concatenate([np.arange(16) * 0.5, 7.5 + 4.3 + np.arange(40) * 0.5])
+        got, filled = regular_beats(beats)
+        assert set(np.round(beats, 6)) <= set(np.round(got, 6)) and 7 <= filled.sum() <= 9
+
+    def test_the_network_is_tidied_before_its_beats_become_a_grid(self, monkeypatch):
+        """Clicks at 130 BPM, for which the network marks some extra beats."""
+        x, truth = click_track(130, 30)
+        marked = np.sort(np.concatenate([truth, truth[[11, 30, 31]] + 0.17]))
+        fake = types.SimpleNamespace(Audio2Beats=lambda **_: lambda y, sr: (marked, truth[::4]))
+        monkeypatch.setitem(sys.modules, "beat_this", types.ModuleType("beat_this"))
+        monkeypatch.setitem(sys.modules, "beat_this.inference", fake)
+        grid = build_grid(track_beats_neural(x, SR, "any.ckpt"), len(x), SR)
+        assert np.ptp(grid.local_bpm) < 1 and grid.numerator == 4
+        assert [n for n in np.bincount(grid.bar_numbers)[2:-1]] == [4] * (grid.bar_numbers[-1] - 2)
+

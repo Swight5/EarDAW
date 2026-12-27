@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import librosa
 import numpy as np
@@ -22,6 +22,7 @@ class BeatTrack:
     beats: np.ndarray  # seconds
     downbeats: np.ndarray  # seconds
     confidence: float
+    filled: np.ndarray = field(default_factory=lambda: np.zeros(0, int))  # indices of beats nobody heard, only counted
 
 
 def _autocorrelation(env: np.ndarray, max_lag: int) -> np.ndarray:
@@ -170,6 +171,57 @@ def track_beats_dsp(x: np.ndarray, sr: int) -> BeatTrack | None:
     return BeatTrack(beats, _downbeats(y, beats), float(np.clip(strength, 0, 1)))
 
 
+def _beat_lengths(marks: np.ndarray) -> np.ndarray:
+    """Length of a beat at every gap between marks. Where the marks are too uneven to tell, the nearest steady part counts."""
+    gaps = np.diff(marks)
+    typical = float(np.median(gaps))
+    length = np.full(len(gaps), np.nan)
+    for i in range(len(gaps)):
+        near = gaps[max(0, i - 7) : i + 8]
+        middle = float(np.median(near))
+        if np.mean(np.abs(near / middle - 1) < 0.12) >= 0.6:
+            octave = np.log2(middle / typical)
+            length[i] = middle / 2 ** round(octave) if abs(octave - round(octave)) < 0.2 else middle  # double time is not a new tempo
+    known = np.flatnonzero(~np.isnan(length))
+    if not len(known):
+        return np.full(len(gaps), typical)
+    return length[known[np.argmin(np.abs(np.arange(len(gaps))[:, None] - known), axis=1)]]
+
+
+def regular_beats(marks: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """The steady pulse in the beats a network marked one by one, and which of these beats had to be filled in.
+
+    Picks the chain of marks whose spacing stays closest to whole numbers of beats. Stray marks and the extra ones of a passage
+    in double time drop out, while the tempo may still drift or change.
+    """
+    n = len(marks)
+    if n < 4:
+        return marks, np.zeros(n, bool)
+    length = np.pad(_beat_lengths(marks), 1, "edge")  # length[i] is before mark i, length[i + 1] after it
+    score, back = np.ones(n), np.full(n, -1)
+    for j in range(1, n):
+        i = np.arange(max(0, j - 40), j)
+        gap = marks[j] - marks[i]
+        beat = np.stack([length[i], length[i + 1], np.full(len(i), length[j]), np.full(len(i), length[j + 1])])
+        count = np.maximum(1, np.round(gap / beat))
+        off = 15 * np.log(gap / (count * beat)) ** 2 + 0.3 * (count - 1)
+        total = score[i] - np.minimum(off.min(0), 6)  # a limit, so that one break never costs the whole part before it
+        best = int(np.argmax(total))
+        if total[best] > 0:
+            score[j] += total[best]
+            back[j] = i[best]
+    chain = [int(np.argmax(score))]
+    while back[chain[-1]] >= 0:
+        chain.append(int(back[chain[-1]]))
+    beats, filled = [marks[chain[-1]]], [False]
+    for i, j in zip(chain[:0:-1], chain[-2::-1], strict=True):
+        gap = marks[j] - marks[i]
+        count = min((max(1, round(gap / b)) for b in (length[i], length[i + 1], length[j], length[j + 1])), key=lambda c: abs(np.log(gap / (c * length[i + 1]))))
+        beats += [marks[i] + gap * k / count for k in range(1, count)] + [marks[j]]
+        filled += [True] * (count - 1) + [False]
+    return np.array(beats), np.array(filled)
+
+
 def track_beats_neural(x: np.ndarray, sr: int, checkpoint: str, device: str = "cpu") -> BeatTrack | None:
     """beat_this (Foscarin et al., 2024). Its 20 ms steps are sharpened to the real attacks."""
     from beat_this.inference import Audio2Beats
@@ -188,9 +240,12 @@ def track_beats_neural(x: np.ndarray, sr: int, checkpoint: str, device: str = "c
     evident = float(np.mean(s > np.median(env) + 0.1 * env.max()))
     if steady < 0.5 or evident < 0.4:
         return None
+    beats, filled = regular_beats(beats)
     refined = _refine(y, beats)
-    downs = refined[np.unique(np.argmin(np.abs(beats[:, None] - downs[None]), axis=0))] if len(downs) else downs
-    return BeatTrack(refined, downs, 0.5 * steady + 0.5 * evident)
+    if len(downs):
+        away = np.abs(beats[:, None] - downs[None])
+        downs = refined[np.unique(away.argmin(0)[away.min(0) < 0.25 * np.median(np.diff(beats))])]
+    return BeatTrack(refined, downs, 0.5 * steady + 0.5 * evident, np.flatnonzero(filled))
 
 
 def _local_periods(beats: np.ndarray, reach: int = 4) -> np.ndarray:
@@ -245,6 +300,7 @@ def build_grid(track: BeatTrack, n_samples: int, sr: int) -> BeatGrid:
     pos = np.concatenate([(pos[0] - before) % meter, pos, (pos[-1] + after) % meter])
     local = np.concatenate([np.full(len(before), period[0]), period, np.full(len(after), period[-1])])
     conf = np.full(len(t), track.confidence)
+    conf[len(before) + track.filled] *= 0.25
     conf[: len(before)] *= 0.25
     conf[len(t) - len(after) :] *= 0.25 if len(after) else 1
     return BeatGrid(
