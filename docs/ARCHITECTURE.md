@@ -716,6 +716,7 @@ math. It does not prove accuracy on real music, which [MEASUREMENTS.md](MEASUREM
 | Critique | Every check finds its planted fault and passes a clean file | `test_critique.py` |
 | Saving | A crash leaves no half-written project, and changed files are noticed | `test_bundle.py`, `test_save.py` |
 | Licenses | No GPL in core, every model listed with its license | `test_licenses.py` |
+| Privacy | No file names the home folder of whoever made it | `test_privacy.py` |
 | This documentation | Commands, options, links, fields, codes, examples and the interface above are real | `test_docs.py` |
 
 ## 14. Where the build differs from the approved plan

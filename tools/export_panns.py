@@ -108,6 +108,18 @@ def halve(model: onnx.ModelProto) -> None:
         model.graph.node.insert(0, node)
 
 
+def forget_the_computer(model: onnx.ModelProto) -> None:
+    """PyTorch notes the source file behind every step, which gives away the folders and the name of whoever runs the export."""
+    todo = [model]
+    while todo:
+        part = todo.pop()
+        for field, value in part.ListFields():
+            if field.name in ("metadata_props", "doc_string"):
+                part.ClearField(field.name)
+            elif field.message_type is not None:
+                todo += [value] if hasattr(value, "ListFields") else list(value)
+
+
 def main(checkpoint: str, labels: str) -> None:
     state = load_checkpoint(Path(checkpoint))
     mel = librosa.filters.mel(sr=32000, n_fft=1024, n_mels=64, fmin=50, fmax=14000)
@@ -124,6 +136,7 @@ def main(checkpoint: str, labels: str) -> None:
         torch.onnx.export(net, (example,), str(raw), input_names=["logmel"], output_names=["scores"], dynamo=True, dynamic_shapes=(dims,), external_data=False)
         model = onnx.load(str(raw))
     halve(model)
+    forget_the_computer(model)
     model.doc_string = "PANNs MobileNetV2 (Kong et al., CC BY 4.0), converted to ONNX with 16-bit weights for StemSight."
     onnx.checker.check_model(model)
     onnx.save(model, str(OUT / "panns_mobilenetv2.onnx"))

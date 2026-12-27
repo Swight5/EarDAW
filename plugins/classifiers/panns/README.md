@@ -1,6 +1,6 @@
 # panns
 
-Names everyday sounds: door, rain, siren, applause and 523 other labels from AudioSet. The 8.5 MB network
+Names everyday sounds: door, rain, siren, applause and 523 other labels from AudioSet. The 8.2 MB network
 (PANNs MobileNetV2) ships with StemSight and runs on the CPU.
 
 It is always on. There is nothing to set up.
