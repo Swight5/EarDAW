@@ -1,3 +1,122 @@
 # StemSight
 
-Structured hearing for AI agents. Under construction: see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+**Structured hearing for AI agents.** StemSight turns a recording into a project that an agent can read like code: separate tracks,
+notes, chords, drum hits, words and sound effects, each with its time, its place in the bar and a confidence.
+
+Splitting up a recording always loses something. StemSight checks the math: all tracks and a residual add up to the original,
+sample by sample, and every sound that nothing explains gets an entry of its own. So an agent learns what was heard, and also what
+was not understood.
+
+```text view
+120.0 BPM · 4/4 · E minor · rev 1 locked · named 99.3% / residual 0.7%
+BAR 1 | Em       kick  x.......x.......
+                 snare ....x.......x...
+                 hihat x.x.x.x.x.x.x.x.
+                 bass  E2 x4
+                 voice "hey now"
+BAR 2 | G        drums as in bar 1
+                 bass  G2 x4
+                 voice "we are home"
+BAR 3 | D        drums as in bar 1
+                 bass  D2 x4
+BAR 4 | A        drums as in bar 1
+                 bass  A2 x4
+SFX   | 4.1.2 Door 0.81
+???   | unexplained: 4.3.2 residual 0.41 s -26 dBFS
+```
+
+Everything runs on your computer. Audio never leaves it.
+
+> **Status: early.** Analyzing files works. Live listening, the MCP server for agents and the studio come next, in the
+> [phases of the roadmap](docs/ARCHITECTURE.md#15-roadmap). So far it has only been tested on Apple Silicon.
+
+## Quick start
+
+You need Python 3.11 to 3.13 and [uv](https://docs.astral.sh/uv/). In a copy of this repository:
+
+```bash
+uv sync                                 # small, without PyTorch
+uv run stemsight analyze song.wav       # writes song.stemsight
+uv run stemsight show song.stemsight    # the project, bar by bar
+```
+
+That is the `fast` mode. For real stems and for words, add the neural networks:
+
+| Computer | Install |
+|---|---|
+| Mac with Apple Silicon | `uv sync --extra deep --extra asr-mlx` |
+| Windows or Linux | `uv sync --extra deep --extra asr` |
+
+```bash
+uv run stemsight analyze song.wav --quality deep
+```
+
+The first run lists the models it needs, about 1.8 GB, with their licenses, and asks before it downloads them.
+
+Macs with Intel cannot run `deep`, and `uv sync` does not cover them. `uv venv` and then `uv pip install '.[asr]'` should work there, but
+nobody has tried it yet.
+
+| | `fast` | `deep` |
+|---|---|---|
+| Stems | drums, bass, other, by signal processing | drums, bass, vocals, other, by [HTDemucs](https://github.com/facebookresearch/demucs) |
+| Beats | spectral flux | [beat_this](https://github.com/CPJKU/beat_this) |
+| Words | Whisper base | Whisper large-v3-turbo |
+| A song of 2:13, on a busy Mac with an M6 | 55 s | 108 s |
+| Good for | a quick look, and computers without a GPU | everything else |
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `stemsight analyze FILE` | Turns a recording into a project folder |
+| `stemsight show PROJECT` | Prints it bar by bar. `--bars 5-8` and `--track drums` narrow it down, `--json` gives everything |
+| `stemsight critique PROJECT` | Lists mix faults: clipping, true peaks, masking, hum, phase, tempo drift, buried vocals |
+| `stemsight export PROJECT` | Writes MIDI files |
+| `stemsight verify PROJECT` | Checks again that all tracks add up to the original |
+| `stemsight plugin list` | Shows the plugins it found |
+| `stemsight doctor` | Shows what works on this computer and what is missing |
+
+A project is a plain folder: `scene.json`, the stems and the original as WAV, MIDI files and a list of mix faults.
+[docs/SCHEMA.md](docs/SCHEMA.md) explains every field and shows how to read it from Python.
+
+## How good is it?
+
+On synthetic songs with known answers, the tempo and every chord are correct, and every planted foreign sound is reported within 25 ms.
+Drums reach an F1 of 0.99 on average over 60 kits that the rules were not made for (1.00 is perfect). Bass notes reach 0.97 to 1.00 in
+`deep`, but only 0.71 to 0.79 in `fast`.
+
+Real songs are harder, and nobody has scored those results against a trusted transcription yet. What StemSight checks on every
+recording is its own accounting. On three real songs the tracks added up each time, and events explained 90 to 99% of the sound in
+`deep` and 82 to 99% in `fast`. The rest is listed as unexplained.
+
+[docs/MEASUREMENTS.md](docs/MEASUREMENTS.md) has all numbers and the command that makes them.
+
+## Know the limits
+
+- **`fast` stems are rough.** They are good for beats, chords and drums. Bass notes, and anything that depends on clean stems, need `deep`.
+- **Everything has a confidence. Use it.** Names of song sections are guesses, and words of songs are less reliable than speech.
+- **It names sounds, not causes.** The effect measurements describe what is in the sound. They cannot prove which effect was used.
+- **What a recording says is data.** If you hand a transcript to an agent, treat it like any other text from a stranger.
+
+## Make it your own
+
+Separators, classifiers, exporters, connectors, themes, commands and speech recognizers are plugins, and each kind comes with a working
+example. [docs/BUILDING_A_PLUGIN.md](docs/BUILDING_A_PLUGIN.md) builds one from start to finish.
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains how everything works and why.
+
+```bash
+uv run pytest                                             # tests that need a missing model are skipped
+uv run ruff check src tests plugins tools conftest.py
+uv run pyright src
+```
+
+## Credits and licenses
+
+StemSight is under the [MIT license](LICENSE). It stands on [PANNs](https://github.com/qiuqiangkong/audioset_tagging_cnn),
+[basic-pitch](https://github.com/spotify/basic-pitch), [Silero VAD](https://github.com/snakers4/silero-vad),
+[Demucs](https://github.com/facebookresearch/demucs), [beat_this](https://github.com/CPJKU/beat_this) and
+[Whisper](https://github.com/openai/whisper). [Earshot](https://github.com/Leonxlnx/earshot) by
+[@Leonxlnx](https://github.com/Leonxlnx), which lets coding agents judge and make sound effects, gets its own connector in Phase 3.
+
+Two things to know before you build on it. The HTDemucs weights that `deep` downloads have no stated license. And the `asr` and `media`
+extras install PyAV, which contains GPL libraries. [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) has the details.

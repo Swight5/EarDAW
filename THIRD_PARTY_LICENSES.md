@@ -39,11 +39,11 @@ These parts have licenses that ask for more than MIT does:
 If you build a product that bundles StemSight, leave out `media` and `asr` or check that the GPL suits you. On Apple
 Silicon, `asr-mlx` transcribes speech without PyAV.
 
-## Works with
+## Made to work with
 
 [Earshot](https://github.com/Leonxlnx/earshot) by [@Leonxlnx](https://github.com/Leonxlnx) lets coding agents judge and make
-sound effects. StemSight can call a copy that you installed yourself. It contains no Earshot code. Copyright (c) 2026 Leon Lin,
-MIT license.
+sound effects. A connector planned for Phase 3 will run the copy that you installed yourself. StemSight contains no Earshot code.
+Copyright (c) 2026 Leon Lin, MIT license.
 
 ## License texts
 

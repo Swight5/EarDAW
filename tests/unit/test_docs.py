@@ -1,8 +1,10 @@
 """Documentation that is wrong is worse than none, so the docs are tested like code."""
 
+import ast
 import json
 import re
 import shlex
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -57,6 +59,15 @@ def test_commands_and_their_options_exist(page):
             known = {o for p in command.params for o in (*p.opts, *p.secondary_opts)} | {"--help"}
             if not command.context_settings.get("ignore_unknown_options"):
                 assert [w for w in words if w.startswith("-") and w not in known] == [], line
+
+
+@every_page
+def test_codes_and_extras_exist(page):
+    text = page.read_text("utf-8")
+    source = "".join(f.read_text("utf-8") for d in ("src", "plugins") for f in (ROOT / d).rglob("*.py"))
+    extras = tomllib.loads((ROOT / "pyproject.toml").read_text("utf-8"))["project"]["optional-dependencies"]
+    assert [c for c in re.findall(r"`([A-Z]{2,}(?:_[A-Z]+)+)`", text) if c not in source] == []
+    assert {e for found in re.findall(r"stemsight\[([\w,-]+)\]", text) for e in found.split(",")} <= set(extras)
 
 
 def names(node):
@@ -115,3 +126,42 @@ def test_the_example_in_the_plugin_guide_works(pytester):
     assert counts.get("passed", 0) >= 5 and set(counts) == {"passed"}
     found = discover([(pytester.path / "plugins", "user")], entry_points=False)
     assert found.problems == [] and [e.id for e in found.list()] == ["csv_events"]
+
+
+def outline(source):
+    """What a plugin author builds on: constants, and each class with its bases, fields and method signatures."""
+    out = {}
+    for node in ast.parse(source).body:
+        if isinstance(node, ast.Assign):
+            out[ast.unparse(node.targets[0])] = ast.unparse(node.value)
+        elif isinstance(node, ast.AnnAssign) and node.value:
+            out[ast.unparse(node.target)] = ast.unparse(node.value)
+        elif isinstance(node, ast.ClassDef):
+            fields = {ast.unparse(i.target): (ast.unparse(i.annotation), i.value and ast.unparse(i.value)) for i in node.body if isinstance(i, ast.AnnAssign)}
+            methods = {
+                i.name: (ast.unparse(i.args), i.returns and ast.unparse(i.returns), [ast.unparse(d) for d in i.decorator_list])
+                for i in node.body
+                if isinstance(i, ast.FunctionDef) and not i.name.startswith("__")
+            }
+            out[node.name] = ([ast.unparse(b) for b in node.bases], fields, methods)
+    return out
+
+
+def test_the_plugin_interface_in_the_architecture_is_the_real_one():
+    shown = outline(dict(blocks(ROOT / "docs/ARCHITECTURE.md", "python"))["base.py"])
+    real = outline((ROOT / "src/stemsight/plugins/base.py").read_text("utf-8"))
+    assert len(real) > 20 and {k: v for k, v in real.items() if shown.get(k) != v} == {} and set(shown) == set(real)
+
+
+def test_every_test_named_in_the_docs_exists():
+    known = {f.name: set(re.findall(r"^\s*(?:def|class) (\w+)", f.read_text("utf-8"), re.M)) for d in ("tests", "plugins") for f in (ROOT / d).rglob("test_*.py")}
+    named = {m for page in PAGES for m in re.findall(r"`(test_\w+\.py)(?:::(\w+))?`", page.read_text("utf-8"))}
+    assert len(named) > 20 and [f"{f}::{name}" for f, name in sorted(named) if f not in known or (name and name not in known[f])] == []
+
+
+@pytest.mark.parametrize("page", ["README.md", "docs/ARCHITECTURE.md"])
+def test_the_agent_view_is_what_the_program_prints(page):
+    from stemsight.plugins.testing import sample_analysis
+    from stemsight.views import compact
+
+    assert dict(blocks(ROOT / page, "text"))["view"] == compact(sample_analysis().scene) + "\n"

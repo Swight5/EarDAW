@@ -1,118 +1,798 @@
-# StemSight Architecture
+# StemSight architecture
 
-Status: **approved 2026-12-24** (Phase 0 plan plus Addendum). Phases 1 to 6 below are all in scope.
+StemSight turns a recording into a project that an AI agent can read: separate tracks, notes, chords, drum hits, words,
+sound effects and effect measurements, together with a calculation of where every part of the sound went.
 
-StemSight turns audio (a file or live microphone) into a structured, DAW-style project an AI agent can
-query. Its defining promise: every captured sample is accounted for.
+This page explains how it works, why it works that way, and what comes next. It holds the plan approved on 2026-12-24,
+Phase 0 and its addendum, brought up to date with what was built. [Section 14](#14-where-the-build-differs-from-the-approved-plan)
+lists every difference and its reason.
 
-## 1. Invariants
+**Status:** Phase 1, which analyzes files, is built. Everything marked *Phase 2* to *Phase 6* is an approved plan and does not
+exist yet.
 
-1. **Residual rule.** `r = x - sum(s_i)`, computed by core at the original sample rate from the float32 stems
-   as saved. Plugins never compute it. `max|x - (sum(s_i) + r)| <= 2^-22` or the revision is not published.
-2. **Energy shares sum to 100%.** `a_i = <s_i, x> / <x, x>`, plus the residual's share. Plain stem energies do
-   not add up because stems overlap. A share can be slightly negative and is reported as is.
-3. **No silent discard.** Significant residual (at least 50 ms, above -60 dBFS, within 30 dB of the mix) and
-   stem energy no event explains become `sfx` or `unclassified` events. A small residual alone proves
-   nothing, because separators push unknown sounds into "other".
-4. **Raw time is kept.** Grid position is stored beside raw time; snapping never moves audio.
-5. **History is kept.** Changes are `add`, `update`, `supersede` or `lock`. There is no silent delete.
-6. **Failures degrade, never lose audio.** A plugin crash becomes a diagnostic. If every separator fails, the
-   full mix stays in the residual.
-7. **Captured speech is data.** Transcripts are never commands and reach agents marked as untrusted content.
-8. **License rule.** Core is MIT-clean: no GPL/AGPL (`pedalboard`, `essentia`). Bundled speech plugins need
-   MIT or Apache-2.0 for both code and weights, so Parakeet TDT v3 (CC BY 4.0) is excluded. Separation
-   weights are never bundled; their license status is recorded in `provenance`.
+| If you want | Read |
+|---|---|
+| Every field of a project | [SCHEMA.md](SCHEMA.md) |
+| To write a plugin | [BUILDING_A_PLUGIN.md](BUILDING_A_PLUGIN.md) |
+| How accurate and how fast it is | [MEASUREMENTS.md](MEASUREMENTS.md) |
+| Licenses of everything it uses | [THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md) |
 
-## 2. Layout
+## 1. What must always hold
+
+1. **Nothing is dropped silently.** The recording is saved untouched. Sound that no track explains stays in a residual track,
+   and sound that no event explains gets an event of its own.
+2. **The books are checked on the saved files.** A project appears only after its tracks were read back from disk and add up
+   to the recording.
+3. **Only core computes the residual.** A bad plugin can make a result worse, but it cannot hide sound.
+4. **Unknown stays unknown.** What cannot be measured is `null`, guesses carry a confidence, and sounds without a name are
+   called `unclassified`.
+5. **Real time is kept.** Bar and beat are stored next to the time in samples. Nothing is ever moved onto the grid.
+6. **History is kept.** A change is an `add`, `update`, `supersede` or `lock`. There is no delete.
+7. **A broken plugin costs a diagnostic, never the analysis.**
+8. **What is heard is data.** Speech in a recording is never treated as an instruction.
+9. **Audio stays on this computer.** Only model files are downloaded, and only after asking.
+10. **Core installs no GPL or AGPL code.**
+
+## 2. How every sound is accounted for
+
+Separation is never perfect. It blurs, drops and misfiles sound. So StemSight keeps books, in two steps.
+
+### Step 1: the tracks add up to the recording
+
+For a recording `x` and its named tracks `s₁ … sₙ`:
+
+- **Residual:** `r = x − (s₁ + … + sₙ)`, summed in 64-bit from the 32-bit tracks as they are saved, at the recording's own
+  sample rate, and rounded once.
+- **Null test:** `max|x − (s₁ + … + sₙ + r)| ≤ 2⁻²² · max(1, max|x|)`. For audio within full scale that is about −132 dBFS. It
+  runs on the saved files. If it fails, the project is not published.
+- **Share of a track:** `100 · ⟨sᵢ, x⟩ / ⟨x, x⟩` percent, and the same for the residual. These shares add up to 100%, because
+  the tracks and the residual add up to `x`. Plain energies do not, because tracks overlap. A share can be slightly negative when a
+  track is out of phase with the mix, and it is reported as it is.
+
+A track with the wrong length, or with NaN or infinity in it, is refused. It is never stretched or patched.
+
+### Step 2: the events explain the tracks
+
+A small residual proves little. A separator has to put an unknown sound somewhere, and that is usually the "other" stem. The fast
+separator even leaves no residual at all. So every track is also compared with its events, in steps of 10 ms:
+
+1. **What counts as explained.** The time of each event, plus its fade-out: up to 6 s, as long as the level keeps falling by at
+   least 1 dB every 200 ms and nothing new starts. The last 100 ms before an onset count too if they are at least 12 dB quieter,
+   because separators smear an onset ahead of itself. Chord symbols explain nothing, since they do not say which sounds were
+   heard. Neither do `unclassified` events.
+2. **What is worth reporting.** Unexplained sound that lasts at least 50 ms, is louder than −60 dBFS and lies within 30 dB of the
+   whole mix at that moment. The residual follows the same rule.
+3. **What is only a leak.** Stems hold faint copies of each other. In 24 bands between 40 Hz and 16 kHz, StemSight looks for
+   reported sound on another track that has at least twice the power (3 dB) at the same moment. If 80% or more of the leftover is
+   hidden behind such a sound, it is a leak of it. In a track it is counted as `bleed_pct`, and in the residual it points to that
+   event.
+4. **Everything else becomes an event.** Pieces less than 0.25 s apart are one event. With a name of at least 0.25 confidence it
+   is an `sfx` event. Without one it is `unclassified`, with its level, its spectral centroid and the closest names.
+
+`event_coverage_pct` says how much of the energy lies inside explained time. The figure for the whole recording weighs each
+track by its energy.
+
+### Sound moves, it never disappears
+
+Separators offer no track for a melody or for sound effects. StemSight makes these two by moving sound from one track to another
+with weights `w` and `1 − w`, so the sum stays the same. Such tracks are marked `derived_mask`, because they sound worse than the
+stems of a neural network.
+
+## 3. How the program is built
+
+```mermaid
+flowchart TD
+    file[Audio file] --> ingest["ingest: decode"]
+    mic["Microphone (Phase 2)"] -.-> ingest
+    ingest --> engine["engine: listen, separate, transcribe, account"]
+    plugins["plugins: separators, classifiers, speech"] --> engine
+    engine --> scene["AudioSceneGraph"]
+    scene --> critique["audit: find mix faults"]
+    scene --> project["project: write, read back, verify, publish"]
+    critique --> project
+    project --> service["service.py: the one API"]
+    service --> cli[Command line]
+    service --> out["plugins: exporters, connectors, commands"]
+    service -.-> mcp["MCP server (Phase 3)"]
+    service -.-> ui["Studio (Phase 4)"]
+```
 
 ```
 src/stemsight/
-  schema/      approved JSON Schemas (the contract) and Pydantic models
-  ingest/      file decoding; mic ring buffer, VAD and spool (Phase 2)
-  dsp/         pure functions: rhythm, harmony, notes, drums, loudness, fx, prosody
-  models/      weight manifest, checksummed download, ONNX runners
-  separation/  Demucs adapter, device fallback, lane splitting
-  audit/       residual, coverage, critique/
-  engine/      offline pipeline; live passes and reconciliation (Phase 2)
-  project/     .stemsight bundle I/O
-  render/      reassembly (Phase 3)
-  views/       compact text views
-  plugins/     interfaces, registry, contract tests
-  service.py   the one API used by CLI, MCP and UI
-  cli/ mcp/ server/
-plugins/       separators, classifiers, exporters, connectors, themes, commands, asr_dictation
+  schema/      JSON Schemas (the contract), Pydantic models, and the rules a JSON Schema cannot express
+  ingest/      file decoding; microphone buffer and disk spool in Phase 2
+  dsp/         beats, chords, notes, drums, sound effects, loudness, effect measurements, prosody
+  models/      bundled ONNX models, and the list of downloadable ones with their SHA-256
+  separation/  runs separators, checks what they return, splits off the melody
+  audit/       residual, coverage, critique
+  engine/      the steps from audio to scene; live passes and reconciliation in Phase 2
+  project/     reading and writing .stemsight folders, MIDI
+  render/      solo, mute and time slices (Phase 3)
+  views/       compact text for agents and people
+  plugins/     plugin interfaces, discovery, contract tests
+  service.py   analyze, open, critique, export, and messages about progress
+  cli/         the command line; mcp/ and server/ follow in Phases 3 and 4
+plugins/       ten working plugins, at least one of every kind
+tests/         synth/ builds audio with known answers; unit/ and integration/ check against them
 ```
 
-`dsp/` and `audit/` do no I/O. Schemas: [scene](../src/stemsight/schema/scene.schema.json),
-[critique](../src/stemsight/schema/critique.schema.json), [revision](../src/stemsight/schema/revision.schema.json).
-A bundle holds `scene.json`, `critique.json`, `revisions.jsonl`, `original.wav`, `stems/` (32-bit float) and `midi/`.
+Three boundaries keep this manageable:
 
-## 3. Engine
+- `dsp/` and `audit/` work on arrays in memory and never touch the user's files.
+- Every front end goes through `service.py`, so the command line, the MCP server and the studio behave the same.
+- Heavy packages load only when something needs them, so `stemsight --help` stays quick.
 
-| Stage | Method |
-|---|---|
-| Pass A (live, 0.5-2 s) | Spectral-flux onsets, tempo, chroma chords, PANNs MobileNet tags, Moonshine streaming dictation behind Silero VAD |
-| Pass B (12 s windows or whole file) | HTDemucs, `beat_this`, basic-pitch ONNX, chord Viterbi, drum classes, FX, Whisper turbo on the vocal stem |
-| Lane splitting | Melody masked out of "other" by its notes; harmony is the remainder; SFX moved with crossfades `w` and `1-w`. Marked `derived_mask`. |
-| Reconciliation | Match within 50 ms / 50 cents; Pass B supersedes; unmatched Pass A survives at half confidence only with an onset; regions lock behind the horizon |
-| Backlog | Audio spools to disk, the hop widens, the backlog finishes after stop. Overruns are logged with their exact gap. |
+## 4. The engine
 
-FX values describe the recorded sound and are null when not measurable. RT60: Schroeder decay, -5 to -25 dB
-fit times 3. THD: `sqrt(sum A_k^2, k=2..10) / A_1`. EQ bands: 20-60, 60-250, 250-4000, >4000 Hz.
-Width: `E_S/(E_M+E_S)`. Pan: `(E_R-E_L)/(E_R+E_L)`.
+### From file to project
 
-Prosody: 25 ms RMS stored every 50 ms; pYIN pitch in semitones; Theil-Sen slope; P95-P5 range; words per
-minute; syllable-band peaks; emphasis `sigmoid(0.4 z_energy + 0.3 z_pitch + 0.3 z_duration)`.
+| | Step | `fast` | `deep` |
+|---|---|---|---|
+| 1 | Decode the file | libsndfile, or a converter that is already installed | same |
+| 2 | Find music, voices and other sounds | PANNs tagger, 2 s windows every second | same |
+| 3 | Find beats, bars and tempo | spectral flux | beat_this, otherwise as in `fast` |
+| 4 | Separate | `dsp_hpss`: drums, bass, other | `htdemucs`: drums, bass, vocals, other |
+| 5 | Find voices and transcribe them | in the whole mix, Whisper base | in the vocal stem, Whisper large-v3-turbo |
+| 6 | Sort what is not music | voices go to `vocals`, everything else to `sfx_foley` | same |
+| 7 | Find notes, chords and key | basic-pitch | same |
+| 8 | Name the drum hits | band levels and decay | same |
+| 9 | Lift other sounds out of the stems | into `sfx_foley` | same |
+| 10 | Split melody from harmony | only where there is an independent top line | same |
+| 11 | Compute the residual and account for every track | [section 2](#2-how-every-sound-is-accounted-for) | same |
+| 12 | Measure each track and find the sections | [section 5](#5-how-things-are-measured) | same |
+| 13 | Look for mix faults | [section 7](#7-critique) | same |
+| 14 | Write, read back, verify, publish | [section 9](#9-projects-service-and-views) | same |
 
-Critique (thresholds configurable): clipping (3+ flat samples), true peak (> -1 dBTP), masking (kick vs bass
-overlap > 0.5 at 30-200 Hz), hum (50/60 Hz plus harmonics, 12 dB prominence in 80% of frames), phase
-(correlation < 0 for 1 s), tempo drift (> 2%), buried vocals (< -6 dB at 1-4 kHz).
+`fast` runs on the CPU without PyTorch. `deep` uses the best device there is: CUDA, then Apple's MPS, then the CPU. The beat tracker
+always runs on the CPU, where it finds the same beats and costs about 2 s more for a two-minute song.
 
-## 4. Plugins
+Every project records which models made it, with version, SHA-256 and license, plus the device and the quality. The same file gives
+the same result again on the same computer. Between devices, neural output can differ slightly.
 
-Kinds: `separators`, `classifiers`, `exporters`, `connectors`, `themes`, `commands`, `asr_dictation`.
-Discovery order: entry points (`stemsight.<kind>`), bundled/repo `plugins/`, `~/.stemsight/plugins/`. Never from a
-project bundle. Duplicate IDs are an error. Interfaces: `src/stemsight/plugins/base.py`.
+### When something fails
 
-`earshot_bridge` (Phase 3) runs the user's own [Earshot](https://github.com/Leonxlnx/earshot) install as a
-separate process. PyPI's `earshot` is an unrelated project and is never installed. Generated sounds go to
-`renders/`, never into captured stems. Its `llm` command is never called because it uploads audio.
-
-## 5. Dependencies
-
-Python 3.11-3.13, `uv`. Core is CPU-only. Extras: `deep`, `asr`, `asr-mlx`, `roformer`.
-
-Changes made by the Phase 1 install check (Apple M6, 32 GB, macOS 27.2.1):
-
-| Planned | Changed to | Why |
+| What fails | What StemSight does | Recorded as |
 |---|---|---|
-| audio-separator for HTDemucs | `demucs` 4.1 directly | audio-separator needs a system ffmpeg to start, and its pinned `samplerate` ships an Intel-only library |
-| audio-separator in `deep` | optional `roformer` extra | same |
-| System ffmpeg for M4A | PyAV wheels | nothing for users to install |
-| faster-whisper only | plus optional `mlx-whisper` (MIT) | native Mac GPU |
+| A separator runs out of memory | Tries segments half and a quarter as long, then the next device, with the CPU last | `SEPARATOR_OOM` |
+| A separator lacks a package, model or device | Uses the next separator | `SEPARATOR_UNAVAILABLE` |
+| A separator returns NaN, infinity, or stems of the wrong name, length or rate | Discards them and uses the next separator | `SEPARATOR_CONTRACT` |
+| A separator crashes | Uses the next separator | `SEPARATOR_FAILED` |
+| Every separator fails | Keeps the whole mix in the residual and still lists what was heard | `NO_SEPARATION` |
+| beat_this is missing or crashes | Uses the simpler tracker | `BEATS_DSP` |
+| A speech recognizer is missing or crashes | Uses the next one. With none left, the voice is still reported, without words | `ASR_UNAVAILABLE`, `ASR_FAILED`, `SPEECH_NOT_TRANSCRIBED` |
+| A classifier is missing or crashes | Leaves it out from then on | `CLASSIFIER_UNAVAILABLE`, `CLASSIFIER_FAILED` |
+| A plugin crashes while closing | Goes on | `PLUGIN_CLOSE_FAILED` |
+| A plugin crashes when asked whether it can run | Treats it as unavailable, with that reason | as above for its kind |
+| A plugin cannot be loaded | Loads the others | `stemsight plugin list` and `stemsight doctor` |
+| A check of the critique crashes | Runs the other checks | `skipped_checks` |
+| A connector or listener crashes | Drops it | `SceneService.problems` |
+| The file contains NaN or infinity | Replaces those samples with silence | `AUDIO_REPAIRED` |
+| The finished project fails its own checks | Publishes nothing and leaves an older project in place | an error |
 
-## 6. Security defaults
+The order of separators is `htdemucs`, `dsp_hpss` for `deep`, and `dsp_hpss` for `fast`. For speech it is `mlx_whisper`,
+`faster_whisper` for `deep`, and the other way round for `fast`. A plugin named with `--separator` or `--transcriber` comes first.
 
-Agents cannot start the microphone until it is enabled once in config; recordings have a time limit and stay
-local. MCP file access is limited to allowed folders. The UI binds to localhost.
+### Listening live (Phase 2)
 
-## 7. Roadmap (all six phases active)
+Live capture writes the original to disk at once and never changes it. Two passes read from there:
 
-- **Phase 1, Core.** Schemas, audits, plugins, synthetic tests, offline pipeline, vocal transcription,
-  prosody, `critique_audio`, `stemsight analyze`.
-- **Phase 2, Live.** Mic ring buffer and spool, two-pass reconciliation, revision diffs, Moonshine dictation,
-  voice commands (`--voice-commands`, optional wake phrase).
-- **Phase 3, Agents.** MCP server: `listen_start`, `listen_stop`, `analyze_file`, `get_scene_overview`,
-  `inspect_track`, `query_events`, `reassemble_audio`, `get_refinement_diff`, `critique_audio`,
-  `get_context_packet`, `wait_for_voice_command`. Earshot bridge.
-- **Phase 4, Studio UI.** Obsidian theme, Pass A to B snapping, click-to-solo, `Cmd/Ctrl+K` search, dictation
-  ribbon with `D` push-to-talk, vectorscope and LUFS meters, exporters (stems + MIDI, DAW markers, SRT/VTT,
-  Agent Context Packet), packaging. Review the Audiorective plugin here, not before.
-- **Phase 5, GitHub.** Codespaces, `CLAUDE.md`, `.cursorrules`, `CONTRIBUTING.md`, `MAINTAINERS.md`, CI,
-  15-20 `good first issue` tickets, Claude credited in commits and `.all-contributorsrc`, hook drafts.
-  `gh auth login --web` opens in Chrome and the owner authorizes it. Publishing needs the owner's "go".
-- **Phase 6, Launch.** `/brag` and the HyperFrames skills: 16:9 hero, 9:16 reel, 10 s README GIF, using Earshot
-  film SFX and a real StemSight stem solo at -14 LUFS. Approved posts are filled into the X, Threads and
-  Instagram composers in Chrome, and the owner clicks Post. No social publishing from CI.
+| | Pass A, at once | Pass B, a little later |
+|---|---|---|
+| Window | 0.5 to 2 s, tagger every 0.5 s | 12 s with 50% overlap, or the whole file |
+| Rhythm and pitch | spectral-flux onsets, tempo, chroma chords | beat_this, basic-pitch, chord Viterbi, drum classes |
+| Sounds | PANNs tags | separation, lanes, accounting |
+| Speech | Moonshine streaming through [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), behind Silero VAD, word times marked `estimated` | Whisper large-v3-turbo on the vocal stem |
 
-Each phase stops for review before the next begins.
+**Reconciliation**
+
+1. Events of the same type match when they start within 50 ms of each other and, if they have a pitch, lie within 50 cents.
+2. Pass B replaces a matching event of Pass A. The old one stays in the log as `superseded`.
+3. An event of Pass A without a match survives at half its confidence if the audio has an onset there. Otherwise it is superseded,
+   with the reason.
+4. Every event keeps both its real time and its place on the grid, so snapping never moves audio.
+5. A region locks once no later window can change it.
+
+**When Pass B falls behind,** capture goes on to disk, the windows move further apart, and the backlog is finished after you stop.
+If the audio device itself loses samples, the exact gap is logged.
+
+### Revisions
+
+Each step from one state of a project to the next is one line in `revisions.jsonl`: `from_revision`, `to_revision` and a list of
+changes, each with `op`, `path`, `target_id`, `before`, `after` and `reason`. A file analysis writes a single revision, which adds
+every track and locks the project. Live capture will write many.
+
+## 5. How things are measured
+
+The limits below come from measurements on synthetic audio with known answers and on a few Creative Commons songs. Next to most
+limits, the code states what was measured.
+
+### Music or something else
+
+The tagger (PANNs MobileNetV2, 527 AudioSet classes) hears 2 s every second, each brought to −20 dBFS so that quiet sounds are named as
+readily as loud ones.
+
+- A window is **music** when a music label reaches 0.1. Songs score 0.7 and more, a lone tone 0.12, speech and effects under 0.07.
+- It is **something else** when there is no music and any other label reaches 0.3. That stretch goes on while the label stays
+  above 0.12.
+- Notes, chords and beats inside "something else" are dropped, because the bark of a dog has a pitch too. Drum hits need music within
+  4 s or a steady beat, because any thump looks like a drum.
+- Anything that carries on for 4 s or more, such as rain, is reported as a **sound bed**, also under music.
+
+Where there is no music, instrument stems mean nothing. A voice then goes to `vocals` and everything else to `sfx_foley`, with
+crossfades of 30 ms.
+
+### Beats, tempo and bars
+
+1. **Onset strength:** 40 mel bands from 30 Hz to 11 kHz every 5 ms, `log(1 + 1000 · M / max M)`, and its rise over 10 ms averaged
+   over the bands.
+2. **Tempo:** autocorrelation at one to four beats for 45 to 215 BPM, weighted by a bell curve over `log₂(BPM / 120)` with a width of 0.9.
+3. **Beats:** the sequence that maximizes `Σ onset(tᵢ) − 120 · ln²((tᵢ − tᵢ₋₁) / period)`, found by dynamic programming
+   ([Ellis, 2007](https://doi.org/10.1080/09298210701653344)). The tempo is halved if every second beat has less than 20% of
+   the strength of the others, and doubled if the points halfway between beats have more than 75% of the strength of the beats. Every
+   beat then moves to the real attack within 35 ms.
+4. **Bar lines** fall where accents, notes below 150 Hz and chord changes meet.
+5. `deep` takes beats and bar lines from [beat_this](https://github.com/CPJKU/beat_this). The network marks beats one by one, and in
+   busy passages it adds stray ones or changes to double time. So StemSight keeps the chain of marks whose spacing `d` stays closest to
+   whole beats: each mark in it counts 1, each step costs `15 · ln²(d / whole beats)` plus 0.3 for every beat that is missing. The
+   length of a beat comes from the marks nearby, so the tempo can still change. Missing beats are filled in, and all beats move to the
+   real attacks in the same way.
+6. **Meter:** the numbering of beats, in bars of 2 to 7, that fits the bar lines best. Starting a bar early costs more than one
+   missed bar line, so a single error does not shift every later bar.
+
+There is no grid at all when the pulse is weak: below 0.25 with music, below 0.5 without. The grid covers the whole file. Beats that were not
+heard but filled in, also before the first and after the last one, carry a quarter of the confidence. A position is the nearest quarter of
+a beat plus `grid_offset_ms`, the real time minus the grid time.
+
+### Chords and key
+
+The input is what the note network hears, not the raw spectrum. Its 88 pitches are folded to 12, keeping the strongest octave and
+dropping activity below 0.25, which is mostly overtones. The result is averaged per beat, or per 0.25 s without a grid.
+
+- **Fit** of a chord: `cos(profile, template) + 0.12 · bass(root) − 0.04 if it is not a plain major or minor`. "No chord" scores 0.72.
+- **Path:** Viterbi over 9 qualities on 12 roots plus "no chord". A change costs 0.15, and half of that at a bar line.
+- **Bass note:** named when another note than the root is clearly the lowest (`G/B`).
+- **Key:** the best correlation with the 24 Krumhansl-Kessler profiles, and none below 0.4.
+
+### Notes
+
+The [basic-pitch](https://github.com/spotify/basic-pitch) network gives the probability of an onset and of a sounding note for every
+pitch, every 11.6 ms. Turning that into notes takes more care than a threshold:
+
+- A note needs an average probability of 0.35 and partials that stand clear of what lies between them.
+- Low notes that the network strikes again without a rise in level are joined. So are neighbors in a row that are really one slide.
+- A note above a stronger one, at the pitch of one of its overtones, is dropped.
+- The start moves to the steepest rise in level within 35 ms.
+- Bends are followed every 10 ms and reduced to the fewest points that stay within 6 cents.
+- Velocity is `127 · 10^(ΔdB / 40)` against the loudest note of the track. The range is MIDI 21 to 108, and up to 67 for the bass.
+
+### Drums
+
+Every hit is described by how much six bands rise and how long they take to fall by 10 dB: 35–110, 110–350, 350–2000, 2000–6000,
+7000–11,000 and 11,000–16,000 Hz, every 5 ms. Ratios between them tell kick, snare, hi-hat, tom and cymbal apart, and one hit can hold
+several of them. The limits sit in the gaps found over 100 random synthetic kits. Two kinds of sound are not hits: one that holds its
+level for 300 ms, and one of which the drum stem has less than 10% of what the mix does at that moment.
+
+A door slam in the drum stem is **not a drum**. A kit repeats itself, so each hit is rebuilt as a mixture of the other hits at least
+1.5 s away. What cannot be rebuilt is foreign if it holds its level, or if it is broad, loud and off the beat grid. This needs at
+least 8 other hits.
+
+### Other sounds
+
+A sound effect is a jump in energy that no note, chord, hit or word explains within 30 ms. In 48 bands, StemSight follows it until it
+has fallen 22 dB below its peak, for up to 12 s. It has to reach −50 dBFS and come within 15 dB of the mix. What sounded just before
+and after counts as background and stays in the stem. Only the rest moves to `sfx_foley`. A pure tone without a name stays where it is,
+because it is more likely a note the network missed.
+
+### Melody
+
+A melody is a line of at least 4 top notes of which 30% or more start on their own rather than with a chord. It is lifted out with a soft
+mask built from its notes: up to 24 partials that follow every bend, against the same model of all other notes.
+
+### Sections
+
+Each bar has levels in 24 bands and a pitch-class profile. The recording is cut where 4 bars before and 4 bars after differ most, and
+each half is searched again. Sections that sound alike share a letter. Names such as `chorus` are guesses from loudness and
+repetition, and never get more than 0.4 confidence.
+
+### Names for sounds
+
+Every installed classifier is asked. A label needs 0.25 to become a name and 0.05 to be mentioned. Labels that fit almost anything,
+such as "Music", never name a sound. In the middle of music, a lone tone is not called a telephone or a heartbeat. Voices are only ever
+called "Speech" or "Singing", because the tagger's finer labels guess who is speaking.
+
+### FX profile
+
+These values describe the sound as recorded. They cannot prove which effect was used, since a dry bell rings too. Each has a confidence,
+and is `null` when this audio gives no way to measure it.
+
+| Field | How it is measured |
+|---|---|
+| `integrated_lufs` | ITU-R BS.1770-4 |
+| `loudness_range_lu` | EBU Tech 3342, from 3 s windows |
+| `rms_dbfs`, `crest_db` | `20 · log₁₀(peak / RMS)` for the crest |
+| `rt60_sec` | Schroeder decay `E(t) = ∫ₜ^∞ h²(τ) dτ` of every free decay, line fit from −5 to −25 dB, times 3. Octave bands weigh the same. Only decays with a linearity above 0.98 count, and the 25th percentile of them is taken, because a room cannot ring longer than its driest sound |
+| `thd_ratio` | `√(A₂² + … + A₁₀²) / A₁`, only where a single steady pitch holds more than 98% of the energy |
+| `eq_balance` | Energy shares of 20–60, 60–250, 250–4000 and above 4000 Hz |
+| `spectral_centroid_hz` | Mean frequency, weighted by amplitude |
+| `transient_sharpness` | Median rise in level within 10 ms at each onset, in dB |
+| `stereo_width` | `E_side / (E_mid + E_side)`: 0 is mono, 0.5 is unrelated channels, 1 is fully out of phase |
+| `stereo_pan` | `(E_right − E_left) / (E_right + E_left)` |
+
+## 6. Speech
+
+| | Pass A (Phase 2) | `fast` | `deep` |
+|---|---|---|---|
+| Engine | sherpa-onnx, Apache-2.0 | faster-whisper, MIT | mlx-whisper on Apple Silicon, otherwise faster-whisper, both MIT |
+| Model | Moonshine streaming, MIT, English first | Whisper base, MIT | Whisper large-v3-turbo, MIT |
+| Hears | the mix, behind Silero VAD | the mix | the vocal stem |
+
+Bundled speech plugins must have MIT or Apache-2.0 for both code and weights, and the contract tests enforce it. That is why Parakeet TDT v3
+(weights CC BY 4.0) and the older Moonshine models for other languages are left out. Qwen3-ASR-1.7B (Apache-2.0) would qualify as an
+optional plugin, but needs a separate aligner for word times.
+
+### From sound to words
+
+1. **Find voices.** Silero VAD finds speech. It can miss singing, so a pitch held for 0.3 s or more counts too, wherever the tagger
+   hears a voice at 0.1 or more. Without a voice, no recognizer is even started.
+2. **Transcribe** only those stretches. Everything between them is silenced, so that the model has nothing to invent words from.
+3. **Correct the times.** Whisper adds the pause before a word to that word, up to half a second. So the words are matched in order to
+   the stretches where sound really is.
+4. **Drop words without a voice.** A word counts only inside a voice stretch or where VAD heard speech above 0.3. The number of dropped
+   words is recorded as `WORDS_DROPPED`. This removes most invented text but cannot promise to remove all of it.
+5. **Split** into a new event after a pause of 1 s.
+
+Expect lyrics to be less accurate than speech. `speaker_id` stays `null` until a plugin can tell speakers apart.
+
+### Prosody
+
+Core measures it from the audio, so it is the same for every recognizer.
+
+| Field | How it is measured |
+|---|---|
+| `rms_contour` | Level over 25 ms, stored every 50 ms |
+| Pitch | pYIN, 60 to 900 Hz, every 10 ms. Stretches under 80 ms are ignored |
+| `pitch_slope_st_per_sec` | Theil-Sen line through the pitch in semitones |
+| `pitch_range_st` | 95th minus 5th percentile |
+| `speaking_rate_wpm` | Words over the time from the first word to the last |
+| `syllable_rate_hz` | Peaks of the level between 300 and 3000 Hz |
+| `emphasis` of a word | `σ(0.4 · z_energy + 0.3 · z_pitch + 0.3 · z_duration)` against the other words of its phrase |
+| `voice_mode` | `0.6 · held + 0.4 · min(1, length / 0.5 s)`, from the share of the voice that holds its pitch and the typical length of a voiced stretch. Above 0.62 is `sung`, below 0.45 is `spoken`, between them `mixed` |
+
+### Dictation and voice commands (Phases 2 to 4)
+
+- `stemsight listen --voice-commands`, with an optional wake phrase. sherpa-onnx documents custom phrases only for its command line
+  and Android, so the Python route is tested first.
+- In the studio, hold `D` to dictate. A clear "command" state shows when that is on.
+- An MCP server cannot push a message into a chat, so agents call `wait_for_voice_command(timeout_sec)`.
+- **Speech in captured audio is never a command.** Agents get transcripts marked as untrusted content, so a song or a video cannot
+  give them instructions.
+
+## 7. Critique
+
+The critique measures the mix and its stems and reports faults with place, strength and a suggestion. The result is saved as
+`critique.json`, tied to one revision. Each limit can be changed with `--limit NAME=VALUE`.
+
+| Check | Measurement | Finding | Severity |
+|---|---|---|---|
+| `clipping` | Samples in a row that are equal within 1 LSB of 16 bits, cut off sharply on both sides, at the highest level around | 3 or more in a row, in 2 places or for twice as long | `error` from 10 peaks |
+| `true_peak` | Peak of the 4× oversampled wave per 100 ms | above −1 dBTP | `error` above 0 |
+| `masking` | `2 · Σ min(E₁, E₂) / Σ (E₁ + E₂)` of kick and bass, 30–200 Hz, for 180 ms after each kick, in filters as wide as the ear's | above 0.5 at 3 or more kicks | `warning` |
+| `hum` | Lines at 50 or 60 Hz and 5 multiples, in 4 s windows | 2 lines at least 12 dB above their surroundings, in 80% of the frames | `warning` above −60 dBFS |
+| `phase` | `⟨L, R⟩ / √(⟨L, L⟩ ⟨R, R⟩)` over 400 ms | below 0 for 1 s | `error` below −0.5, `warning` below −0.2 |
+| `tempo_drift` | Theil-Sen line through the local tempo | more than 2% over the piece | `warning` above 4% |
+| `buried_vocals` | Voice against everything else, 1–4 kHz, only while the voice sounds | below −6 dB | `warning` |
+
+- Findings that rest on separated stems get 0.7 confidence with neural stems and 0.4 otherwise, because leaks can look like masking.
+- Overlap also depends on level: when one side is more than about 4.8 dB louder, the measure cannot reach 0.5. A kick far below the
+  bass is therefore not reported as masked.
+- A check that cannot judge a recording says why under `skipped_checks`.
+- A check reports at most 8 places. Beyond that the closest ones are joined.
+
+## 8. Plugins
+
+A plugin is a folder in `plugins/<kind>/<name>/` with `plugin.toml`, code, tests and a README. There are seven kinds: `separators`,
+`classifiers`, `exporters`, `connectors`, `themes`, `commands` and `asr_dictation`.
+
+**Discovery:** Python entry points (`stemsight.separators` and so on), then the plugins that come with StemSight, then
+`~/.stemsight/plugins/`. A second plugin of the same kind and ID is reported and not loaded. Plugins run as normal code, so they load
+only from these places and **never from a project folder**.
+
+**Contract tests:** subclass `SeparatorContract` or the class for your kind and set `plugin_cls`.
+[BUILDING_A_PLUGIN.md](BUILDING_A_PLUGIN.md) has a complete example.
+
+This is the whole interface, [`base.py`](../src/stemsight/plugins/base.py), without method bodies. A test keeps the two the same.
+
+```python base.py
+API_VERSION = "1"
+Device = Literal["cpu", "mps", "cuda"]
+
+class PluginError(Exception): ...            # what a plugin raises on purpose
+class PluginUnavailable(PluginError): ...    # a dependency, model file or piece of hardware is missing
+class ResourceExhausted(PluginError): ...    # out of memory: core tries shorter segments, then the next device
+class ContractViolation(PluginError): ...    # wrong shape, rate or length, or NaN and infinity
+
+@dataclass(frozen=True, slots=True)
+class AudioBuffer:
+    samples: np.ndarray                      # float32, (channels, frames)
+    sample_rate: int
+    start_sample: int = 0
+
+@dataclass(frozen=True, slots=True)
+class PluginContext:
+    device: Device
+    cache_dir: Path
+    config: Mapping[str, object] = field(default_factory=dict)
+    logger: logging.Logger = field(default_factory=lambda: logging.getLogger("stemsight.plugin"))
+    cancelled: Callable[[], bool] = _never
+    progress: Callable[[float], None] = _ignore
+
+@dataclass(frozen=True, slots=True)
+class Availability:
+    ok: bool
+    reason: str | None = None
+
+@dataclass(frozen=True, slots=True)
+class TagSpan:
+    label: str
+    confidence: float
+    start_sample: int
+    end_sample: int
+
+@dataclass(frozen=True, slots=True)
+class WordSpan:
+    text: str
+    start_sample: int
+    end_sample: int
+    confidence: float
+    timing: Literal["model", "estimated"]
+
+@dataclass(frozen=True, slots=True)
+class TranscriptSegment:
+    text: str
+    start_sample: int
+    end_sample: int
+    words: Sequence[WordSpan]
+    confidence: float
+    language: str | None = None
+    speaker_id: str | None = None
+    is_final: bool = True
+
+class Plugin(ABC):
+    id: ClassVar[str]
+    version: ClassVar[str]
+    license: ClassVar[str]
+    api_version: ClassVar[str] = API_VERSION
+
+    @classmethod
+    def availability(cls, ctx: PluginContext) -> Availability: ...   # quick, and never downloads anything
+    @classmethod
+    def downloads(cls, ctx: PluginContext) -> Sequence[Weight]: ...  # files that open() would fetch
+    def open(self, ctx: PluginContext) -> None: ...                  # load models; called once before use
+    def close(self) -> None: ...                                     # always called, even after a crash
+
+def can_run(plugin: type[Plugin], ctx: PluginContext) -> Availability: ...
+
+class SeparatorPlugin(Plugin):
+    stem_roles: ClassVar[Mapping[str, str]]                          # stem name -> track role
+    method: ClassVar[Literal["neural", "dsp"]] = "neural"
+    weights: ClassVar[Sequence[str]] = ()                            # names in the weight manifest
+
+    @abstractmethod
+    def separate(self, mix: AudioBuffer, ctx: PluginContext) -> Mapping[str, AudioBuffer]: ...
+
+class ClassifierPlugin(Plugin):
+    labels: ClassVar[Sequence[str]]
+    describes_shape_only: ClassVar[bool] = False
+
+    @abstractmethod
+    def classify(self, audio: AudioBuffer, ctx: PluginContext) -> Sequence[TagSpan]: ...
+
+class ExporterPlugin(Plugin):
+    format_name: ClassVar[str]
+
+    @abstractmethod
+    def export(self, project: ProjectReader, dest: Path, ctx: PluginContext) -> Sequence[Path]: ...
+
+class ConnectorPlugin(Plugin):
+    @abstractmethod
+    def start(self, service: SceneService, ctx: PluginContext) -> None: ...
+    @abstractmethod
+    def stop(self) -> None: ...
+
+class CommandPlugin(Plugin):
+    name: ClassVar[str]
+    help: ClassVar[str]
+
+    @abstractmethod
+    def run(self, argv: Sequence[str], service: SceneService, ctx: PluginContext) -> int: ...
+
+THEME_COLORS = (
+    "background", "surface", "text", "muted", "accent",
+    "drums", "bass", "chords_harmony", "melody_lead", "vocals", "sfx_foley", "residual",
+)
+
+@dataclass(frozen=True, slots=True)
+class ThemeTokens:
+    name: str
+    colors: Mapping[str, str]                                        # every name above -> "#1a2b3c"
+
+class ThemePlugin(Plugin):                                           # usually just a theme.json, no Python
+    @abstractmethod
+    def tokens(self) -> ThemeTokens: ...
+
+class TranscriberStream(Protocol):
+    def accept(self, audio: AudioBuffer) -> Sequence[TranscriptSegment]: ...
+    def finish(self) -> Sequence[TranscriptSegment]: ...
+    def close(self) -> None: ...
+
+class TranscriberPlugin(Plugin):
+    weights_license: ClassVar[str]                                   # SPDX identifier
+    languages: ClassVar[Sequence[str]]
+    supports_streaming: ClassVar[bool] = False
+    supports_word_timestamps: ClassVar[bool] = False
+    model_name: ClassVar[str] = ""
+
+    @abstractmethod
+    def transcribe(self, audio: AudioBuffer, regions: Sequence[tuple[int, int]], ctx: PluginContext,
+                   language: str | None = None) -> Sequence[TranscriptSegment]: ...
+    def open_stream(self, ctx: PluginContext, language: str | None = None) -> TranscriberStream: ...
+
+KINDS: dict[str, type[Plugin]] = {
+    "separators": SeparatorPlugin,
+    "classifiers": ClassifierPlugin,
+    "exporters": ExporterPlugin,
+    "connectors": ConnectorPlugin,
+    "themes": ThemePlugin,
+    "commands": CommandPlugin,
+    "asr_dictation": TranscriberPlugin,
+}
+```
+
+- `downloads` lists what `open` would fetch, so people see size and license first.
+- `segment_scale` in `ctx.config` is 1, 0.5 or 0.25. A separator that works in segments should shorten them accordingly.
+- `describes_shape_only` is for labels such as "Impact". They describe an unknown sound without turning it into a known one.
+- `can_run` asks `availability` on behalf of core and treats a crash as a no.
+
+## 9. Projects, service and views
+
+### The project folder
+
+```
+song.stemsight/
+  scene.json        the AudioSceneGraph
+  critique.json     the mix faults
+  revisions.jsonl   what changed, one line per revision
+  original.wav      the recording, untouched, 32-bit float
+  stems/*.wav       every track including the residual, 32-bit float
+  midi/*.mid        tracks with notes or hits
+```
+
+The three JSON Schemas are the contract: [scene](../src/stemsight/schema/scene.schema.json),
+[critique](../src/stemsight/schema/critique.schema.json) and [revision](../src/stemsight/schema/revision.schema.json).
+[SCHEMA.md](SCHEMA.md) explains every field, also the rules a JSON Schema cannot express: an event does not end before it starts, seconds
+match samples, IDs and track names are unique, paths stay inside the folder, and shares add up to 100% ± 0.001.
+
+**Saving** is all or nothing. Everything is written to a hidden folder next to the target, read back from disk and checked: null test,
+hash of the original, all three schemas and the rules above. Only then does the folder get its real name. A crash leaves no half-written
+project, and an older project is replaced only with `--force`. WAV files carry no timestamp, so equal audio gives equal bytes. One file
+can hold 4 GB, which is about 3 hours of stereo at 48 kHz.
+
+**Reading** refuses a project in another format version and says so. There is only version 1.0.0 so far. The first change to it will bring
+a migration.
+
+### The service
+
+`SceneService` in [`service.py`](../src/stemsight/service.py) is what every front end uses: `analyze`, `open`, `critique`, `export`,
+`downloads`, `connected` and `subscribe`. Listeners get plain dictionaries, ready for JSON:
+
+| `type` | Fields |
+|---|---|
+| `analysis_started` | `source`, `quality` |
+| `analysis_progress` | `stage`, `fraction` |
+| `analysis_finished` | `project_id`, `path`, `revision_id`, `duration_sec`, `bpm`, `key`, `residual_pct`, `event_coverage_pct`, `events` |
+| `analysis_failed` | `source`, `error` |
+
+### The command line
+
+`analyze`, `show`, `critique`, `export`, `verify`, `plugin list` and `doctor`. Results go to standard output, and progress, questions and
+errors to standard error. With `--json` the output is for programs. The exit code is 0 for success, 1 for a failure or a "no", and 2 for
+wrong usage or when models are missing and nobody is there to ask.
+
+### The view for agents
+
+A project of a few minutes can hold thousands of events, too many for an agent's context. `stemsight show` writes the same facts in a few
+lines per bar. Each character of a drum row is a quarter of a beat:
+
+```text view
+120.0 BPM · 4/4 · E minor · rev 1 locked · named 99.3% / residual 0.7%
+BAR 1 | Em       kick  x.......x.......
+                 snare ....x.......x...
+                 hihat x.x.x.x.x.x.x.x.
+                 bass  E2 x4
+                 voice "hey now"
+BAR 2 | G        drums as in bar 1
+                 bass  G2 x4
+                 voice "we are home"
+BAR 3 | D        drums as in bar 1
+                 bass  D2 x4
+BAR 4 | A        drums as in bar 1
+                 bass  A2 x4
+SFX   | 4.1.2 Door 0.81
+???   | unexplained: 4.3.2 residual 0.41 s -26 dBFS
+```
+
+`4.1.2` means bar 4, beat 1, two quarter beats in. A drum pattern that repeats is named instead of printed again, and the notes of
+the harmony track are left out wherever a chord symbol stands for them.
+
+## 10. Agents and Earshot (Phase 3)
+
+### MCP tools
+
+The server uses the official [`mcp`](https://pypi.org/project/mcp/) package (2.4 or later, below 3) over standard input and output.
+
+| Tool | What it does |
+|---|---|
+| `listen_start(device_id?, duration_sec?, mode="progressive")` | Starts live capture, if the owner has allowed it |
+| `listen_stop()` | Stops it and finishes the backlog |
+| `analyze_file(path, quality="fast"\|"deep")` | Analyzes a file |
+| `get_scene_overview(project_id)` | The whole project at a glance |
+| `inspect_track(project_id, track_name, bar_start?, bar_end?)` | One track in detail |
+| `query_events(project_id, query_type, min_confidence?)` | Events by kind |
+| `reassemble_audio(project_id, solo_tracks?, mute_tracks?, output_path)` | Mixes tracks back together |
+| `get_refinement_diff(project_id, from_revision)` | What changed since a revision |
+| `critique_audio(project_id, checks?, bar_start?, bar_end?, min_severity="info")` | Mix faults |
+| `get_context_packet(max_tokens)` | As much as fits in that many tokens, most important first |
+| `wait_for_voice_command(timeout_sec)` | The owner's next spoken command |
+
+### The Earshot bridge
+
+[Earshot](https://github.com/Leonxlnx/earshot) by [@Leonxlnx](https://github.com/Leonxlnx) (MIT) lets coding agents judge and make sound
+effects. The `earshot_bridge` connector runs the copy that a user installed, as a separate process, and reads its JSON output where it has
+one. StemSight contains none of its code and does not present it as its own.
+
+| StemSight | Earshot |
+|---|---|
+| `earshot_status` | `earshot doctor` |
+| `earshot_realness(project_id, track?, start?, end?)` | `earshot realness FILE --json` |
+| `earshot_render_sfx(...)` | `earshot make --set film` or `earshot sfx render` |
+
+- Generated sounds go to `renders/`, never among the captured stems, so the books stay true.
+- Realness scores of separated stems come with a warning, because separation leaves artifacts of its own.
+- The bridge never calls Earshot's `llm` command, which uploads audio to Gemini.
+- The name `earshot` on PyPI belongs to another project. StemSight never installs it, and names the right source instead.
+- Without Earshot, the plugin reports itself as unavailable and everything else works.
+
+## 11. Dependencies and licenses
+
+Python 3.11 to 3.13, developed on 3.12 with [uv](https://docs.astral.sh/uv/). Node 24 will be needed only to build the studio, and users get
+the finished files.
+
+| Install | Brings | For |
+|---|---|---|
+| `stemsight` | numpy 2, scipy, librosa, soundfile, soxr, sounddevice, onnxruntime, symusic, pyloudnorm, pydantic, jsonschema, typer | Everything in `fast` except words. No PyTorch |
+| `stemsight[deep]` | torch, demucs, beat-this | Neural stems and beats. Not on Intel Macs |
+| `stemsight[asr]` | faster-whisper | Words, on any computer. **Also installs PyAV, which contains GPL libraries** |
+| `stemsight[asr-mlx]` | mlx-whisper | Words on Apple Silicon, on the GPU |
+| `stemsight[media]` | PyAV | M4A and video on a computer with neither ffmpeg nor macOS. Contains GPL libraries |
+
+`mcp` joins in Phase 3, and an extra named `ui` with fastapi and uvicorn in Phase 4.
+
+- **`pedalboard` is GPL-3.0 and `essentia` is AGPL-3.0,** so neither is used. NumPy is enough to put tracks back together, and the chord
+  and key analysis is our own.
+- **basic-pitch** needs TensorFlow below 2.15.1 on current Python versions. StemSight ships only its ONNX model and runs that directly.
+- **HTDemucs weights** have no stated license. They are never bundled, the question before the download says so, and every project
+  records it.
+- **PANNs weights** are CC BY 4.0 and are bundled with attribution. The MIT or Apache-2.0 rule covers speech plugins only.
+- LGPL parts, the full list and every license text are in [THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md).
+
+## 12. Safety
+
+- An agent cannot turn on the microphone until its owner has allowed that once in the configuration. Recordings have a time limit and
+  stay on the computer. (Phases 2 and 3)
+- MCP tools read and write only in folders the owner has allowed. (Phase 3)
+- The studio listens on localhost only. (Phase 4)
+- Model files come from fixed addresses and are used only if their SHA-256 matches. PyTorch checkpoints load without running code from them.
+- Files are converted without network access, so a playlist disguised as audio cannot open an address.
+- Everything a recording says, and every name in it, is data.
+
+## 13. What the tests prove
+
+Every rule is tested against audio that was built with known answers, so a test knows the right result to the sample. This proves the
+math. It does not prove accuracy on real music, which [MEASUREMENTS.md](MEASUREMENTS.md) reports separately.
+
+| Promise | Passes when | Tests |
+|---|---|---|
+| The tracks add up | Null test holds and shares sum to 100% for any stems, silence, mono, stereo, 44.1 and 48 kHz | `test_residual.py`, `test_bundle.py::test_tampered_stem_is_caught` |
+| Nothing is lost | An unknown burst in music becomes an `sfx` or `unclassified` event within 50 ms | `test_offline.py::test_any_foreign_sound_in_a_song_is_reported_within_50_ms`, `test_coverage.py`, `test_accounting.py` |
+| Tempo and beats | ±0.5% at 60 to 180 BPM, beats within 20 ms | `test_rhythm.py::test_click_tempo_within_half_a_percent_and_beats_within_20ms` |
+| Chords | Em–G–D–A all correct, changes within one beat | `test_harmony.py::test_progression_is_all_correct_with_boundaries_within_a_beat` |
+| Notes | Onset F1 of 0.90 or more, bends within 25 cents | `test_notes.py::test_onset_f1_with_exact_pitch`, `test_notes.py::test_bend_is_followed_within_25_cents` |
+| Drums | Macro F1 of 0.90 or more, on kits the rules were not made for | `test_drums.py::test_average_over_unseen_kits_is_at_least_090` |
+| Reverb | 0.3, 0.8 and 2.0 s within 15% | `test_fx.py::test_rt60_of_a_pure_decay`, `test_fx.py::test_rt60_of_hits_in_a_room_even_with_background_noise` |
+| Broken plugins | Crash, NaN or wrong length: the analysis finishes with a diagnostic and nothing is lost | `test_offline.py::TestBrokenPlugins`, `test_separation_runner.py` |
+| Word times | Starts within 100 ms | `test_offline.py::TestSpeech`, `test_speech.py::test_word_starts_are_corrected_to_within_100_ms` |
+| No invented words | Silence and noise give none | `test_offline.py::TestOddInput`, `test_speech.py::test_words_heard_in_silence_are_dropped_and_reported` |
+| Pitch of a voice | Slope within 10% | `test_prosody.py::test_pitch_slope_within_10_percent` |
+| Critique | Every check finds its planted fault and passes a clean file | `test_critique.py` |
+| Saving | A crash leaves no half-written project, and changed files are noticed | `test_bundle.py`, `test_save.py` |
+| Licenses | No GPL in core, every model listed with its license | `test_licenses.py` |
+| This documentation | Commands, options, links, fields, codes, examples and the interface above are real | `test_docs.py` |
+
+## 14. Where the build differs from the approved plan
+
+| Approved | Built | Why |
+|---|---|---|
+| audio-separator runs HTDemucs | The `demucs` package directly | audio-separator needs a system ffmpeg to start, and pins a `samplerate` package that has only an Intel library for Macs. The plan named this fallback |
+| RoFormer as an option | Left out | It came with audio-separator, and copies of its weights disagree about their license. It would make a good community plugin |
+| M4A through a system ffmpeg | `afconvert`, which every Mac has, then ffmpeg, then the `media` extra | PyAV would need no installation, but its wheels contain the GPL libraries x264 and x265, so it cannot be part of core |
+| faster-whisper only | mlx-whisper as well | Asked for at approval. The same model runs about eleven times as fast on the Mac GPU |
+| `deep` everywhere | Not on Intel Macs | Demucs cannot be installed there with NumPy 2 |
+| Beats on MPS or CUDA | On the CPU | Same beats, about 2 s more for a two-minute song, and one thing less that can fail |
+| Tolerance `2⁻²²` | `2⁻²² · max(1, loudest sample)` | 32-bit floats get coarser above full scale, so the fixed limit cannot be met there |
+| Every uncovered region becomes an event | Leaks point to the event they came from, and are summed as `bleed_pct` | One snare hit would otherwise appear as an unknown sound on four tracks |
+| Vocals get notes and tags, no words | Notes and words | Changed by the addendum |
+| An energy gate for singing | Held pitches where the tagger hears a voice | Energy alone lets instruments through |
+| 12 s windows with overlap for separation | The whole file at once | The windows are for live audio. Demucs works in segments of 7.8 s by itself |
+| `mcp` in core | Joins in Phase 3 | Nothing uses it yet |
+
+The interface gained `downloads`, `method`, `weights`, `describes_shape_only`, `model_name` and `can_run`. The schema gained `bleed_pct`.
+Nothing that was approved was taken out of either.
+
+## 15. Roadmap
+
+All six phases are approved and active. Each one ends with a report and waits for review before the next begins.
+
+### Phase 1: Core (built)
+
+Schemas, residual and coverage audits, plugin system with contract tests, synthetic audio and speech, separation, beats, chords, notes,
+drums, sound effects, effect measurements, transcription, prosody, critique, and the command line.
+
+### Phase 2: Live
+
+- Microphone ring buffer and disk spool, both passes, reconciliation and revision diffs, as in [section 4](#listening-live-phase-2)
+- Dictation with Moonshine behind Silero VAD, voice commands with an optional wake phrase
+
+### Phase 3: Agents
+
+- The MCP server with all tools of [section 10](#10-agents-and-earshot-phase-3), reassembly, integration tests
+- The Earshot bridge
+
+### Phase 4: Studio
+
+- Obsidian dark theme, live events that snap from Pass A to Pass B, click to solo on the timeline, chords and words
+- Dictation ribbon with hold-`D`, vectorscope and LUFS meters, with 60 frames per second as a measured target
+- `Cmd/Ctrl+K` search that works offline ("snare hits in bar 12", "where they say hello")
+- Exporters: stems with MIDI, DAW markers, SRT and VTT subtitles, Agent Context Packet
+- Demo generator and `uv` packaging. The Audiorective plugin is reviewed here, not before
+
+### Phase 5: GitHub
+
+- Codespaces, `CLAUDE.md`, `.cursorrules`, `CONTRIBUTING.md`, `MAINTAINERS.md` with an answer to every pull request within 24 hours,
+  CI, issue templates, `ROADMAP.md`, Discussions, and a release workflow
+- 15 to 20 `good first issue` tickets with exact file paths, and Claude credited in commits and `.all-contributorsrc`
+- Topics: `hacktoberfest`, `good-first-issue`, `open-source`, `mcp`, `audio-ai`, `daw`, `claude`
+- README with the demo GIF, a diagram and a three-command quick start
+- `gh auth login --web` opens in Chrome. The owner enters the code and authorizes it
+- 3 hook storyboards, 3 short posts and community copy, for review
+- A preview of the repository, then the owner's "go", then `v0.1.0`
+
+### Phase 6: Launch
+
+- `/brag` with the HyperFrames skills: a 16:9 hero video of 30 to 45 s, a 9:16 reel and a 10 s GIF for the README
+- Sound: film effects from Earshot and a real stem solo from StemSight, at −14 LUFS
+- A preview of videos and texts, then the owner's "go"
+- The approved posts are typed into the composers of X, Threads and Instagram in Chrome, with the video attached. It stops at each finished
+  draft, and **the owner clicks Post**. Nothing social is ever published from CI
+- Instagram does not make links in captions clickable, so the link also belongs in the profile. Hacktoberfest next runs in October 2027
+
+### Skills used along the way
+
+| Phase | Skills |
+|---|---|
+| All | superpowers: writing-plans, test-driven-development, systematic-debugging, verification-before-completion |
+| 1 | api-and-interface-design, documentation-and-adrs, dependency-doctor |
+| 2 | performance-optimization, observability-and-instrumentation |
+| 3 | security-and-hardening, engineering:testing-strategy, code-review |
+| 4 | top-design (lead), impeccable, frontend-ui-engineering, gsap-core, dataviz, accessibility, playwright-cli |
+| 5 | ci-cd-and-automation, git-workflow-and-versioning, first-reader, limora-unslop, design:ux-copy, Claude in Chrome |
+| 6 | brag (lead), hyperframes, hyperframes-cli, hyperframes-registry, motion-doctrine, cut-the-curve, seam-craft, oversized-cursor, captions-overlay, media-use, watch; optional shots: glass-shard-title, wireframe-portal-title, orbit-card |

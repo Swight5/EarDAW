@@ -87,7 +87,8 @@ print(leftover.shape, project.verify())
 
 ### beat_grid
 
-Each beat has its `sample`, `bar`, `beat`, `local_bpm` and `confidence`. Bars count from 1. Bar 0 is a pickup.
+Each beat has its `sample`, `bar`, `beat`, `local_bpm` and `confidence`. Bars count from 1. Bar 0 is a pickup. Beats that
+were filled in rather than heard have a quarter of the usual confidence.
 
 ### timeline_sections
 
