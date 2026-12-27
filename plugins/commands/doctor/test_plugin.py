@@ -1,7 +1,9 @@
 import json
+import sys
 
 import pytest
 
+from stemsight.plugins import Availability
 from stemsight.plugins.registry import PluginProblem, discover
 from stemsight.plugins.testing import CommandContract, load_plugin
 from stemsight.service import SceneService
@@ -28,6 +30,14 @@ class TestPlugin(CommandContract):
         monkeypatch.setattr("stemsight.ingest.files.converters", lambda: [])
         assert plugin.run([], service, service.context()) == 0, "WAV, FLAC, OGG and MP3 still work"
         assert "missing  M4A and video   install ffmpeg, or run: pip install 'stemsight[media]'" in capsys.readouterr().out
+
+    def test_it_says_which_part_of_the_deep_analysis_runs_where(self, plugin, service, capsys, monkeypatch):
+        """Only the separation uses the GPU. The beat tracker always runs on the CPU."""
+        monkeypatch.setattr("stemsight.engine.offline.devices", lambda: ["cuda", "cpu"])
+        monkeypatch.setattr(sys.modules[type(plugin).__module__], "find_spec", lambda name: object())
+        monkeypatch.setattr(service.registry.get("separators", "htdemucs"), "availability", classmethod(lambda cls, ctx: Availability(True)))
+        plugin.run([], service, service.context())
+        assert "ok       deep analysis   htdemucs on cuda, beat_this on cpu" in capsys.readouterr().out
 
     def test_a_broken_plugin_makes_it_fail(self, plugin, service, capsys):
         service.registry.problems.append(PluginProblem("exporters", "/somewhere/bad", "SyntaxError: nope"))

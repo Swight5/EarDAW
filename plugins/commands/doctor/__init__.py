@@ -66,7 +66,7 @@ class Doctor(CommandPlugin):
 
         deep, why = usable("separators", skip=("dsp_hpss",))
         if deep and find_spec("beat_this"):
-            out.append(("ok", "deep analysis", f"{', '.join(deep)} and beat_this on {devices()[0]}"))
+            out.append(("ok", "deep analysis", f"{', '.join(deep)} on {devices()[0]}, beat_this on cpu"))
         else:
             out.append(("missing", "deep analysis", "; ".join(why) or "run: pip install 'stemsight[deep]'"))
         speech, why = usable("asr_dictation")
