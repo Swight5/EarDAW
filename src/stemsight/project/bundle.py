@@ -6,19 +6,23 @@ import hashlib
 import json
 import os
 import shutil
+import struct
 import tempfile
+import warnings
+from collections.abc import Iterator
+from contextlib import contextmanager
 from functools import cached_property
 from pathlib import Path
 from types import TracebackType
 
 import numpy as np
+from pydantic import ValidationError
 
 from stemsight.audit.residual import NullTest, null_test
 from stemsight.plugins import AudioBuffer
 from stemsight.schema import (
     CritiqueReport,
     Scene,
-    SceneInvalid,
     check_contract,
     validate_critique,
     validate_scene,
@@ -39,6 +43,19 @@ def is_project(path: Path) -> bool:
         return "schema_version" in json.loads((path / "scene.json").read_text("utf-8"))
     except (OSError, ValueError):
         return False
+
+
+@contextmanager
+def _reading(path: Path) -> Iterator[None]:
+    """Turns whatever goes wrong while reading a file into one line that names it."""
+    try:
+        yield
+    except ValidationError as e:
+        first = e.errors()[0]
+        where = ".".join(str(part) for part in first["loc"])
+        raise BundleError(f"{path} is damaged: {where + ': ' if where else ''}{first['msg']}") from e
+    except (ValueError, struct.error, EOFError) as e:
+        raise BundleError(f"{path} is damaged: {(str(e) or type(e).__name__).splitlines()[0]}") from e
 
 
 def _inside(root: Path, rel: str) -> Path:
@@ -140,26 +157,35 @@ class ProjectWriter:
 class ProjectReader:
     def __init__(self, path: str | Path):
         self.root = Path(path)
-        if not is_project(self.root):
+        if not (self.root / "scene.json").is_file():
             raise BundleError(f"{path} is not a StemSight project")
 
     @cached_property
     def scene(self) -> Scene:
-        try:
-            scene = Scene.model_validate_json((self.root / "scene.json").read_text("utf-8"))
+        path, ours = self.root / "scene.json", Scene.model_fields["schema_version"].default
+        with _reading(path):
+            data = json.loads(path.read_text("utf-8"))
+            if not isinstance(data, dict) or "schema_version" not in data:
+                raise ValueError("it does not say which schema_version it has")
+            if data["schema_version"] != ours:
+                raise BundleError(
+                    f"{self.root} is in project format {data['schema_version']}, and this StemSight reads {ours}; "
+                    "use the version of StemSight that wrote it, or analyze its original.wav again"
+                )
+            scene = Scene.model_validate(data)
             validate_scene(scene)
-        except (SceneInvalid, ValueError) as e:
-            raise BundleError(f"{self.root / 'scene.json'} is damaged: {e}") from e
         return scene
 
     @cached_property
     def critique(self) -> CritiqueReport | None:
         p = self.root / "critique.json"
-        return CritiqueReport.model_validate_json(p.read_text("utf-8")) if p.exists() else None
+        with _reading(p):
+            return CritiqueReport.model_validate_json(p.read_text("utf-8")) if p.exists() else None
 
     def revisions(self) -> list[dict[str, object]]:
         p = self.root / "revisions.jsonl"
-        return [json.loads(line) for line in p.read_text("utf-8").splitlines() if line] if p.exists() else []
+        with _reading(p):
+            return [json.loads(line) for line in p.read_text("utf-8").splitlines() if line] if p.exists() else []
 
     def file(self, rel: str) -> Path:
         p = _inside(self.root, rel)
@@ -168,7 +194,12 @@ class ProjectReader:
         return p
 
     def _read(self, rel: str) -> AudioBuffer:
-        x, sr = read_float_wav(self.file(rel))
+        path, meta = self.file(rel), self.scene.meta
+        with _reading(path), warnings.catch_warnings():
+            warnings.simplefilter("ignore")  # the length is checked right here
+            x, sr = read_float_wav(path)
+            if (x.shape[1], sr) != (meta.duration_samples, meta.sample_rate):
+                raise ValueError(f"it holds {x.shape[1]} samples at {sr} Hz, and the project {meta.duration_samples} at {meta.sample_rate} Hz")
         return AudioBuffer(x, sr)
 
     def original(self) -> AudioBuffer:

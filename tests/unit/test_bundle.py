@@ -104,3 +104,52 @@ def test_symlink_out_of_the_bundle_is_refused(tmp_path):
 def test_opening_something_else_gives_a_clear_error(tmp_path):
     with pytest.raises(BundleError, match="not a StemSight project"):
         ProjectReader(tmp_path)
+
+
+def test_a_project_in_another_format_version_is_not_called_damaged(tmp_path):
+    p = tmp_path / "a.stemsight"
+    write(p)
+    scene = json.loads((p / "scene.json").read_text())
+    (p / "scene.json").write_text(json.dumps({**scene, "schema_version": "1.1.0", "mood": "sad"}))
+    with pytest.raises(BundleError, match="format 1.1.0.*reads 1.0.0") as e:
+        _ = ProjectReader(p).scene
+    assert "damaged" not in str(e.value)
+
+
+@pytest.mark.parametrize(
+    "name, read",
+    [
+        ("scene.json", lambda p: p.scene),
+        ("critique.json", lambda p: p.critique),
+        ("revisions.jsonl", lambda p: p.revisions()),
+        ("original.wav", lambda p: p.verify()),
+        ("stems/residual.wav", lambda p: p.verify()),
+    ],
+)
+@pytest.mark.parametrize("keep", [0.0, 0.01, 0.5])
+def test_a_half_written_file_is_named_in_one_line(tmp_path, name, read, keep):
+    if name == "revisions.jsonl" and keep < 0.5:
+        pytest.skip("nothing is left of its one line, and an empty log is a log without entries")
+    p = tmp_path / "a.stemsight"
+    write(p)
+    if not (p / name).exists():
+        (p / name).write_text('{"schema_version": "1.0.0", "project_id": "a", "revision_id": 1}')
+    whole = (p / name).read_bytes()
+    (p / name).write_bytes(whole[: int(keep * len(whole))])
+    if name == "original.wav":  # as if the recording itself had been cut short, with its hash
+        scene = json.loads((p / "scene.json").read_text())
+        scene["meta"]["original_sha256"] = None
+        (p / "scene.json").write_text(json.dumps(scene))
+    with pytest.raises(BundleError, match=f"{name} is damaged") as e:
+        read(ProjectReader(p))
+    assert "\n" not in str(e.value)
+
+
+def test_an_unexpected_field_is_named(tmp_path):
+    p = tmp_path / "a.stemsight"
+    write(p)
+    scene = json.loads((p / "scene.json").read_text())
+    scene["meta"]["mood"] = "sad"
+    (p / "scene.json").write_text(json.dumps(scene))
+    with pytest.raises(BundleError, match=r"scene.json is damaged: meta.mood: [^\n]+$"):
+        _ = ProjectReader(p).scene
