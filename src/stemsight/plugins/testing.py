@@ -13,6 +13,7 @@ from __future__ import annotations
 import re
 from collections import defaultdict
 from collections.abc import Iterator
+from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar
 
@@ -206,6 +207,11 @@ class SeparatorContract(PluginContract):
     def test_very_short_audio(self, plugin: Any, ctx: PluginContext, frames: int) -> None:
         mix = AudioBuffer(test_audio(1).samples[:, :frames], 44100)
         check_stems(self.plugin_cls, plugin.separate(mix, ctx), mix)
+
+    @pytest.mark.parametrize("scale", [0.5, 0.25])
+    def test_smaller_segments_as_after_running_out_of_memory(self, plugin: Any, ctx: PluginContext, scale: float) -> None:
+        mix = test_audio(2.0)
+        check_stems(self.plugin_cls, plugin.separate(mix, replace(ctx, config={**ctx.config, "segment_scale": scale})), mix)
 
     def test_silence_stays_silent(self, plugin: Any, ctx: PluginContext) -> None:
         mix = AudioBuffer(np.zeros((2, 44100), np.float32), 44100)

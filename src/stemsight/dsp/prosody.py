@@ -50,7 +50,7 @@ def track_pitch(y: np.ndarray) -> np.ndarray:
 def _syllable_rate(y: np.ndarray) -> Measure:
     if len(y) < 0.5 * RATE:
         return Measure()
-    band = sosfiltfilt(butter(4, [300, 4000], "bandpass", fs=RATE, output="sos"), y)
+    band = sosfiltfilt(butter(4, [300, 3000], "bandpass", fs=RATE, output="sos"), y)
     env = np.sqrt(np.maximum(sosfiltfilt(butter(2, 10, fs=RATE, output="sos"), band**2), 0))[::160]
     if env.max() < 1e-4:
         return Measure()

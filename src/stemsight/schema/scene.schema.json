@@ -267,8 +267,9 @@
       "type": "string"
      },
      "group": {
-      "type": "string"
-     },
+      "type": "string",
+      "description": "Similarity group, such as A or B"
+    },
      "label": {
       "enum": [
        "intro",

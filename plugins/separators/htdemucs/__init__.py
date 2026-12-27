@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from fractions import Fraction
 from importlib.util import find_spec
 
 import numpy as np
@@ -11,6 +12,7 @@ from stemsight.plugins import AudioBuffer, Availability, PluginUnavailable, Reso
 
 WEIGHTS = "htdemucs.safetensors"
 RATE = 44100
+NO_MEMORY = ("out of memory", "can't allocate memory", "not enough memory", "invalid buffer size")  # GPU, macOS/Linux, Windows, Metal
 
 
 def _fit(x: np.ndarray, n: int) -> np.ndarray:
@@ -32,6 +34,7 @@ class HTDemucs(SeparatorPlugin):
 
     def __init__(self):
         self.model = None
+        self.segment = Fraction()
 
     @classmethod
     def availability(cls, ctx):
@@ -54,6 +57,7 @@ class HTDemucs(SeparatorPlugin):
         except WeightError as e:
             raise PluginUnavailable(str(e)) from e
         self.model = load_safetensors_model(path).eval()
+        self.segment = Fraction(self.model.segment)
 
     def close(self):
         if self.model is not None:
@@ -67,6 +71,8 @@ class HTDemucs(SeparatorPlugin):
         import torch
         from demucs.apply import apply_model
 
+        # The network pads whatever it gets to its own segment length, so only changing that length saves memory.
+        self.model.segment = self.segment * Fraction(str(ctx.config.get("segment_scale", 1)))
         ref = x.mean(0)
         mean, std = float(ref.mean()), float(ref.std()) + 1e-8
         try:
@@ -80,7 +86,7 @@ class HTDemucs(SeparatorPlugin):
                     device=ctx.device,
                 )[0]
         except RuntimeError as e:
-            if "out of memory" in str(e).lower():
+            if any(words in str(e).lower() for words in NO_MEMORY):
                 raise ResourceExhausted(str(e)) from e
             raise
         return dict(zip(self.model.sources, y.cpu().numpy() * std, strict=True))
