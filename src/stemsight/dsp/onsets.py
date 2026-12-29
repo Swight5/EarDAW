@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+
 import librosa
 import numpy as np
 import soxr
@@ -18,11 +20,27 @@ def resample(x: np.ndarray, sr: int, target: int = RATE) -> np.ndarray:
     return y if sr == target else np.asarray(soxr.resample(y, sr, target))
 
 
+def pieces(y: np.ndarray, n_fft: int, hop: int, size: int = 4096) -> Iterator[tuple[int, int, np.ndarray]]:
+    """(first frame, end frame, audio) for `size` centred frames at a time, because a whole spectrogram is far larger than its audio.
+
+    Transform each piece with `center=False` to get exactly the frames that one centred transform would give.
+    """
+    count = 1 + len(y) // hop
+    for a in range(0, count, size):
+        b = min(count, a + size)
+        first, last = a * hop - n_fft // 2, (b - 1) * hop + n_fft // 2
+        yield a, b, np.pad(y[max(0, first) : last], (max(0, -first), max(0, last - len(y))))
+
+
 def flux(y: np.ndarray, fmin: float = 30.0, fmax: float = 11000.0, bands: int = 40) -> np.ndarray:
     """Onset strength of 22.05 kHz audio, one value every 5 ms. Zero for silence."""
     if len(y) < 1024 or not np.any(y):
         return np.zeros(1 + len(y) // HOP)
-    mel = librosa.feature.melspectrogram(y=y, sr=RATE, n_fft=1024, win_length=512, hop_length=HOP, n_mels=bands, fmin=fmin, fmax=fmax, power=1.0)
+    mel = np.zeros((bands, 1 + len(y) // HOP), np.float32)
+    for a, b, clip in pieces(y, 1024, HOP):
+        mel[:, a:b] = librosa.feature.melspectrogram(
+            y=clip, sr=RATE, n_fft=1024, win_length=512, hop_length=HOP, center=False, n_mels=bands, fmin=fmin, fmax=fmax, power=1.0
+        )
     log = np.log1p(1000 * mel / mel.max())
     rise = np.maximum(log[:, 2:] - log[:, :-2], 0).mean(0)
     return np.concatenate([[0], rise, [0]])

@@ -186,7 +186,7 @@ def _beat_lengths(marks: np.ndarray) -> np.ndarray:
     known = np.flatnonzero(~np.isnan(length))
     if not len(known):
         return np.full(len(gaps), typical)
-    return length[known[np.argmin(np.abs(np.arange(len(gaps))[:, None] - known), axis=1)]]
+    return length[known[_nearest(known, np.arange(len(gaps)))]]
 
 
 def regular_beats(marks: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -253,37 +253,48 @@ def track_beats_neural(x: np.ndarray, sr: int, network: Callable[[np.ndarray, in
     return BeatTrack(refined, downs, 0.5 * steady + 0.5 * evident, np.flatnonzero(filled))
 
 
+def _nearest(points: np.ndarray, x: np.ndarray) -> np.ndarray:
+    """For each value of `x`, the index of the nearest of the ascending `points`. The earlier one wins a tie."""
+    right = np.clip(np.searchsorted(points, x), 1, max(1, len(points) - 1))
+    left = right - 1
+    return np.where(np.abs(x - points[left]) <= np.abs(points[np.minimum(right, len(points) - 1)] - x), left, np.minimum(right, len(points) - 1))
+
+
 def _local_periods(beats: np.ndarray, reach: int = 4) -> np.ndarray:
     """Beat length around each beat from a straight-line fit over its neighbours."""
-    n = len(beats)
+
+    def slope(y: np.ndarray) -> np.ndarray:
+        k = np.arange(y.shape[-1]) - (y.shape[-1] - 1) / 2
+        return (y - y.mean(-1, keepdims=True)) @ k / (k @ k)
+
+    n, width = len(beats), 2 * reach + 1
     out = np.empty(n)
+    if n >= width:
+        out[reach : n - reach] = slope(np.lib.stride_tricks.sliding_window_view(beats, width))
     for i in range(n):
-        a, b = max(0, i - reach), min(n, i + reach + 1)
-        k = np.arange(a, b) - (a + b - 1) / 2
-        out[i] = (k @ (beats[a:b] - beats[a:b].mean())) / (k @ k)
+        if not reach <= i < n - reach or n < width:
+            out[i] = slope(beats[max(0, i - reach) : min(n, i + reach + 1)])
     return out
 
 
 def _number_beats(is_down: np.ndarray, meter: int, reset_cost: float = 2.5) -> tuple[np.ndarray, float]:
     """Best 0-based position in the bar for each beat. Starting a bar early costs more than one stray vote."""
-    n = len(is_down)
-    emit = np.zeros((n, meter))
-    emit[:, 0] = np.where(is_down, 1.0, -1.0)
-    emit[is_down, 1:] = -1.0
-    score, back = emit[0].copy(), np.zeros((n, meter), int)
-    for i in range(1, n):
-        prev = np.roll(score, 1)
-        back[i] = np.roll(np.arange(meter), 1)
-        j = int(np.argmax(score[:-1])) if meter > 1 else 0
-        if score[j] - reset_cost > prev[0]:
-            prev[0], back[i, 0] = score[j] - reset_cost, j
-        score = prev + emit[i]
-    state = int(np.argmax(score))
-    total = float(score[state])
-    path = np.empty(n, int)
-    for i in range(n - 1, -1, -1):
+    down = is_down.tolist()
+    score = [1.0 if down[0] else -1.0] + [-1.0 if down[0] else 0.0] * (meter - 1)
+    bar_from = [0] * len(down)  # where the beat before this one stood, if this one starts a bar
+    for i in range(1, len(down)):
+        first, bar_from[i] = score[-1], meter - 1
+        best = max(score[:-1])
+        if best - reset_cost > first:
+            first, bar_from[i] = best - reset_cost, score.index(best)
+        other = -1.0 if down[i] else 0.0
+        score = [first + (1.0 if down[i] else -1.0), *(v + other for v in score[:-1])]
+    total = max(score)
+    state = score.index(total)
+    path = np.empty(len(down), int)
+    for i in range(len(down) - 1, -1, -1):
         path[i] = state
-        state = back[i, state]
+        state = state - 1 if state else bar_from[i]
     return path, total
 
 
@@ -291,7 +302,8 @@ def build_grid(track: BeatTrack, n_samples: int, sr: int) -> BeatGrid:
     beats, duration = np.asarray(track.beats, float), n_samples / sr
     period = _local_periods(beats)
     near = 0.3 * np.median(period)
-    is_down = np.array([bool(len(track.downbeats)) and np.min(np.abs(track.downbeats - b)) < near for b in beats])
+    downs = np.sort(track.downbeats)
+    is_down = np.abs(downs[_nearest(downs, beats)] - beats) < near if len(downs) else np.zeros(len(beats), bool)
     options = {m: _number_beats(is_down, m) for m in (4, 3, 2, 5, 6, 7)}
     meter = max(options, key=lambda m: options[m][1] + (0.5 if m == 4 else 0))
     pos = options[meter][0]

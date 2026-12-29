@@ -13,6 +13,7 @@ spoken, and it stays on this computer.
 
 from __future__ import annotations
 
+import gc
 import json
 import threading
 import time
@@ -42,6 +43,7 @@ from .refine import Planner, Refiner
 from .scene import LiveScene, now
 
 SAVE_SEC = 1.0  # drafts reach scene.json this often; Pass B's results at once
+SAVE_SHARE = 0.1  # but writing drafts may take no more than this share of the time, however long the project gets
 StoppedBy = Literal["user", "voice_command", "time_limit", "device_gone", "disk_full", "error"]
 
 
@@ -138,7 +140,7 @@ class LiveSession:
         self._music: list[tuple[float, float]] = []
         self._words_seen: dict[str, int] = {}
         self._skipped = 0
-        self._saved_at = 0.0
+        self._saved_at, self._rest = 0.0, SAVE_SEC
 
     # -- control -------------------------------------------------------------------------------------
 
@@ -178,6 +180,7 @@ class LiveSession:
         try:
             begun = time.monotonic()
             dictation = self._prepare()
+            self.tidy()
             self.log("session_started", source=self.source.kind, sample_rate=sr, channels=self.source.channels, quality=self.options.quality, warm_up_sec=round(time.monotonic() - begun, 2), dictation=dictation is not None, wake_phrase=self.wake is not None)  # fmt: skip
             self._publish("listen_started", path=str(self.root), device=self.source.name, sample_rate=sr, max_minutes=self.live.max_minutes)
             self.recorder.start()
@@ -208,6 +211,7 @@ class LiveSession:
             self.refiner.close()
             self.scene.close()
             self.log.close()
+            gc.unfreeze()
 
     def _prepare(self) -> Dictation | None:
         """Load every model before the device opens: loading holds up all threads, for up to 0.2 s at a time."""
@@ -302,14 +306,25 @@ class LiveSession:
             self._news.wait_for(lambda: self._arrived[0] >= wanted or self._finished or self.error)
             return self._arrived[0], self._finished or self.error is not None
 
+    def tidy(self) -> None:
+        """Collect garbage among the new objects, then set the rest aside, so that no later search has to go through it again.
+
+        Python stops all threads while it searches, the sound device's among them. Left alone, it goes through every event of
+        the project each time: measured at half an hour, 100 to 290 ms.
+        """
+        gc.collect()
+        gc.freeze()
+
     def scene_saved(self) -> None:
+        begun = time.monotonic()
         self.scene.save()
         self._saved_at = time.monotonic()
+        self._rest = max(SAVE_SEC, (self._saved_at - begun) / SAVE_SHARE)
 
     def _tell(self, diff: dict[str, Any] | None, now_: bool) -> None:
         if diff:
             self._publish("revision", revision_id=diff["to_revision"], refinement_status=diff["refinement_status"], locked_until_sample=self.scene.locked, changes=diff["changes"])
-        if now_ or time.monotonic() - self._saved_at >= SAVE_SEC:
+        if now_ or time.monotonic() - self._saved_at >= self._rest:
             self.scene_saved()
 
     # -- Pass A --------------------------------------------------------------------------------------------
@@ -420,6 +435,8 @@ class LiveSession:
             plan.heard = heard
             self.log("window_refined", start_sec=round(s.start / sr, 3), end_sec=round(s.end / sr, 3), locked_sec=round(s.settle[1] / sr, 3), took_sec=round(took, 3), hop_sec=round(plan.hop_sec, 2), behind_sec=round(plan.behind_sec, 2))  # fmt: skip
             self._tell(diff, True)
+            del window, mix, diff
+            self.tidy()
             if finished and not plan.done:
                 self._publish("analysis_progress", stage="working off the rest", fraction=round(plan.settled / heard, 3))
 

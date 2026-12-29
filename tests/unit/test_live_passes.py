@@ -70,11 +70,11 @@ def test_it_waits_for_a_full_window_while_recording_goes_on():
 
 
 class TestRefiner:
-    @pytest.fixture(scope="class")
+    @pytest.fixture
     def s(self):
         return song(120)
 
-    @pytest.fixture(scope="class")
+    @pytest.fixture
     def refiner(self):
         r = Refiner(Options(quality="fast", speech=False), discover(entry_points=False, user_dir=None))
         yield r

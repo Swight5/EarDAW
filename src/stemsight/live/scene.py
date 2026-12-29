@@ -248,6 +248,7 @@ class LiveScene:
             sr, end = self.sr, w.start + w.mix.shape[1]
             cut, lock_to = w.settle
             assert cut == self.locked, "windows must come in order"
+            assert w.start <= cut, "there is a hole between two windows"
             judged = end if w.last else end - round(EDGE_SEC * sr)
             names: dict[str, str] = {}
             fresh: list[Placed] = []
@@ -537,7 +538,23 @@ class LiveScene:
                     spool.close()
 
 
+def _events_json(events: Sequence[Event]) -> str:
+    return ",\n".join(e.model_dump_json() for e in events)
+
+
 def write_scene(root: Path, scene: Scene) -> None:
-    part = root / "scene.json.part"
-    part.write_text(scene.model_dump_json(indent=1) + "\n", "utf-8")
+    """One event per line, and a few at a time. Turning a long scene into text at once stops every other thread, and the
+    sound device waits for one of them: measured, 88 ms with 15,000 events."""
+    part, empty = root / "scene.json.part", '"events": []'
+    frame = scene.model_copy(update={"tracks": [t.model_copy(update={"events": []}) for t in scene.tracks]}).model_dump_json(indent=1)
+    head, *rest = frame.split(empty)  # inside a text, the quotes would be escaped
+    assert len(rest) == len(scene.tracks)
+    with open(part, "w", encoding="utf-8") as f:
+        f.write(head)
+        for t, after in zip(scene.tracks, rest, strict=True):
+            f.write('"events": [')
+            for k in range(0, len(t.events), 100):
+                f.write((",\n" if k else "\n") + _events_json(t.events[k : k + 100]))
+            f.write("]" + after)
+        f.write("\n")
     os.replace(part, root / "scene.json")

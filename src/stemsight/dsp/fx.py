@@ -12,7 +12,7 @@ from scipy.ndimage import uniform_filter1d
 from stemsight.schema import EqBalance, FxProfile, Measure
 
 from .loudness import crest_db, integrated_lufs, loudness_range, rms_dbfs
-from .onsets import HOP_SEC, attack_time, flux, pick_peaks, resample
+from .onsets import HOP_SEC, attack_time, flux, pick_peaks, pieces, resample
 
 BANDS = {"sub": (20.0, 60.0), "low": (60.0, 250.0), "mid": (250.0, 4000.0), "high": (4000.0, np.inf)}
 
@@ -51,13 +51,28 @@ def _fit_decay(q: np.ndarray, lower: float, dt: float) -> tuple[float, float] | 
 def _balanced_power(y: np.ndarray, sr: int, hop: int) -> np.ndarray:
     """Power per hop with octave bands weighted equally, so one loud tone cannot decide the result."""
     n = 2 ** int(np.ceil(np.log2(0.0232 * sr)))
-    spec = np.abs(librosa.stft(y, n_fft=n, hop_length=hop)) ** 2
     freqs = np.fft.rfftfreq(n, 1 / sr)
     edges = 62.5 * 2.0 ** np.arange(0, np.log2(sr / 2 / 62.5))
-    bands = np.stack([spec[(freqs >= lo) & (freqs < 2 * lo)].sum(0) for lo in edges])
+    bands = np.zeros((len(edges), 1 + len(y) // hop), np.float32)
+    for a, b, clip in pieces(y, n, hop):
+        spec = np.abs(librosa.stft(clip, n_fft=n, hop_length=hop, center=False)) ** 2
+        bands[:, a:b] = [spec[(freqs >= lo) & (freqs < 2 * lo)].sum(0) for lo in edges]
     peak = bands.max(1)
     usable = (peak > 1e-4 * peak.max()) & (peak > 10**3.5 * np.percentile(bands, 5, axis=1))
     return (bands[usable] / peak[usable, None]).mean(0) if usable.any() else bands.sum(0) / (peak.sum() + 1e-30)
+
+
+def _until_it_rises(level: np.ndarray, i: int, by: float = 6.0) -> int:
+    """The first frame after `i` that lies more than `by` dB above the lowest level since `i`."""
+    size = 400
+    while True:
+        part = level[i : i + size]
+        rises = np.flatnonzero(part > np.minimum.accumulate(part) + by)
+        if len(rises):
+            return i + int(rises[0])
+        if i + size >= len(level):
+            return len(level)
+        size *= 4
 
 
 def rt60(x: np.ndarray, sr: int) -> Measure:
@@ -78,9 +93,7 @@ def rt60(x: np.ndarray, sr: int) -> Measure:
         if level[i] < top - 40 or level[i] < near.max():
             i += 1
             continue
-        low = np.minimum.accumulate(level[i:])
-        rises = np.flatnonzero(level[i:] > low + 6)
-        j = i + (int(rises[0]) if len(rises) else len(p) - i)
+        j = _until_it_rises(level, i)
         quiet = np.flatnonzero(smooth[i:j] < 3 * noise)
         j = i + int(quiet[0]) if len(quiet) else j
         if j - i >= 8:
@@ -124,6 +137,8 @@ def thd(x: np.ndarray, sr: int) -> Measure:
             c = int(round(strongest / divisor))
             if c < 8:
                 break
+            if c + 4 >= len(row):  # too close to the top to have a peak with two sides
+                continue
             f0 = c - 3 + int(np.argmax(row[c - 3 : c + 4]))
             a, b, d = np.log(row[f0 - 1 : f0 + 2] + 1e-30)
             exact = f0 + 0.5 * (a - d) / (a - 2 * b + d) if a - 2 * b + d < 0 else f0
@@ -142,8 +157,11 @@ def _spectrum(x: np.ndarray, sr: int, n: int = 8192) -> tuple[np.ndarray, np.nda
         x = np.pad(x, ((0, 0), (0, n - x.shape[1])))
     last = x.shape[1] - n
     starts = [*range(0, last, n), last]  # the final window is moved back rather than zero-padded
-    frames = np.concatenate([x[:, s : s + n] for s in starts]).astype(np.float64)
-    return np.fft.rfftfreq(n, 1 / sr), np.mean(np.abs(np.fft.rfft(frames * np.hanning(n), axis=1)) ** 2, axis=0)
+    total = np.zeros(n // 2 + 1)
+    for k in range(0, len(starts), 128):
+        frames = np.concatenate([x[:, s : s + n] for s in starts[k : k + 128]]).astype(np.float64)
+        total += np.sum(np.abs(np.fft.rfft(frames * np.hanning(n), axis=1)) ** 2, axis=0)
+    return np.fft.rfftfreq(n, 1 / sr), total / (len(starts) * len(x))
 
 
 def eq_balance(x: np.ndarray, sr: int) -> EqBalance:
@@ -185,15 +203,15 @@ def transient_sharpness(x: np.ndarray, sr: int) -> Measure:
     if len(y) < 50 * hop or not np.any(y):
         return Measure()
     p = uniform_filter1d(np.add.reduceat(y**2, np.arange(0, len(y), hop)) / hop, 4, mode="constant")
-    rises = []
+    rises, loudest, around = [], p.max(), np.pad(p, 15)
     for f in pick_peaks(flux(resample(y, sr))):
         t = attack_time(y, sr, f * HOP_SEC)
         c = int((f * HOP_SEC if t is None else t) * 1000)
         local = p[max(0, c - 20) : c + 300]  # long enough to see where a slow swell is heading
-        if not len(local) or local.max() < 1e-4 * p.max():
+        if not len(local) or local.max() < 1e-4 * loudest:
             continue
-        level = 10 * np.log10(np.concatenate([np.zeros(15), p, np.zeros(15)]) + 1e-4 * local.max())
-        rises.append(max(level[c + 15 + s + 5] - level[c + 15 + s - 5] for s in range(-6, 7) if c + 20 + s < len(level)))
+        level = 10 * np.log10(around[c : c + 30] + 1e-4 * local.max())  # from 15 ms before the attack
+        rises.append(max(level[15 + s + 5] - level[15 + s - 5] for s in range(-6, 7) if 20 + s < len(level)))
     return _measure(float(np.median(rises)), min(1.0, 0.3 + 0.1 * len(rises))) if rises else Measure()
 
 

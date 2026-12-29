@@ -5,12 +5,11 @@ Tracks are read from the disk one at a time, because half an hour of all of them
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable
 from typing import Any
 
-import numpy as np
-
 from stemsight.audit.critique import critique
+from stemsight.audit.residual import Stems
 from stemsight.dsp.loudness import integrated_lufs, noise_floor_dbfs, true_peak_dbtp
 from stemsight.engine.content import listen
 from stemsight.engine.events import Clock
@@ -22,25 +21,6 @@ from stemsight.schema import CritiqueReport, Diagnostic, validate_critique, vali
 
 from .refine import Refiner
 from .scene import LiveScene
-
-
-class Stems(Mapping[str, np.ndarray]):
-    """Track audio that is read when it is asked for."""
-
-    def __init__(self, scene: LiveScene):
-        self.scene = scene
-        self.names = [t.name for t in scene.tracks() if t.stem_audio_path]
-
-    def __getitem__(self, name: str) -> np.ndarray:
-        if name not in self.names:
-            raise KeyError(name)
-        return self.scene.audio(name)
-
-    def __iter__(self) -> Iterator[str]:
-        return iter(self.names)
-
-    def __len__(self) -> int:
-        return len(self.names)
 
 
 def describe(scene: LiveScene, refiner: Refiner, progress: Callable[[str, float], None] = lambda stage, fraction: None) -> CritiqueReport | None:
@@ -91,7 +71,7 @@ def describe(scene: LiveScene, refiner: Refiner, progress: Callable[[str, float]
     report: list[CritiqueReport] = []
 
     def check() -> None:
-        report.append(critique(done, mix, Stems(scene)))
+        report.append(critique(done, mix, Stems([t.name for t in scene.tracks() if t.stem_audio_path], scene.audio)))
         validate_critique(report[0])
         (scene.root / "critique.json").write_text(report[0].model_dump_json(indent=1) + "\n", "utf-8")
 

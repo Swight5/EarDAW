@@ -258,3 +258,23 @@ def test_two_events_never_share_an_id(live):
     live.refine(window(0, 12, (0, 9), {"drums": [hit(1.0), hit(1.0), hit(1.0, "snare")]}))
     events = on_disk(live).scene.track("drums").events
     assert len({e.id for e in events}) == 3 and all(isinstance(e, DrumEvent) for e in events)
+
+
+def test_a_window_may_not_leave_a_hole(live):
+    record(live, 12)
+    with pytest.raises(AssertionError, match="hole"):
+        live.refine(window(2, 12, (0, 11)))
+
+
+def test_a_long_scene_is_written_in_small_pieces(live, monkeypatch):
+    """Turning everything into text in one go would hold up all other threads, and the microphone's callback is one of them."""
+    from stemsight.live import scene as module
+
+    record(live, 12)
+    live.draft([("drums", hit(0.01 * k, **DRAFT)) for k in range(900)])
+    sizes = []
+    real = module._events_json
+    monkeypatch.setattr(module, "_events_json", lambda events: sizes.append(len(events)) or real(events))
+    live.save()
+    assert sum(sizes) == 900 and max(sizes) <= 200
+    assert ProjectReader(live.root).scene == live.scene()

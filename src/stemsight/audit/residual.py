@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 
 import numpy as np
@@ -26,6 +26,27 @@ class EnergyShares:
     residual_to_mix_db: float | None
 
 
+class Stems(Mapping[str, np.ndarray]):
+    """Audio that is loaded when it is asked for and not kept, because all tracks of a long recording may not fit into memory."""
+
+    def __init__(self, names: Sequence[str], load: Callable[[str], np.ndarray]):
+        self.names, self.load = names, load
+
+    def __getitem__(self, name: str) -> np.ndarray:
+        if name not in self.names:
+            raise KeyError(name)
+        return self.load(name)
+
+    def __contains__(self, name: object) -> bool:
+        return name in self.names
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self.names)
+
+    def __len__(self) -> int:
+        return len(self.names)
+
+
 def _sum(mix: np.ndarray, stems: Mapping[str, np.ndarray]) -> np.ndarray:
     total = np.zeros(mix.shape, np.float64)
     for name, s in stems.items():
@@ -44,8 +65,12 @@ def compute_residual(mix: np.ndarray, stems: Mapping[str, np.ndarray]) -> np.nda
 
 def null_test(mix: np.ndarray, stems: Mapping[str, np.ndarray], residual: np.ndarray) -> NullTest:
     """Float32 precision is relative, so the tolerance grows with audio hotter than full scale."""
-    err = mix.astype(np.float64) - _sum(mix, {**stems, "\0residual": residual})
-    peak = float(np.max(np.abs(err))) if err.size else 0.0
+    err = _sum(mix, stems)
+    if residual.shape != mix.shape or not np.isfinite(residual).all():
+        raise ValueError(f"the residual has shape {residual.shape} for a mix of {mix.shape}, or samples that are not finite")
+    err += residual
+    err -= mix
+    peak = float(max(err.max(), -err.min())) if err.size else 0.0
     loudest = max((float(np.max(np.abs(x))) for x in (mix, residual) if x.size), default=0.0)
     tolerance = TOLERANCE * max(1.0, loudest)
     return NullTest(peak, tolerance, peak <= tolerance)

@@ -18,7 +18,7 @@ from types import TracebackType
 import numpy as np
 from pydantic import ValidationError
 
-from stemsight.audit.residual import NullTest, null_test
+from stemsight.audit.residual import NullTest, Stems, null_test
 from stemsight.plugins import AudioBuffer
 from stemsight.schema import (
     CritiqueReport,
@@ -237,10 +237,9 @@ class ProjectReader:
         if meta.original_sha256 and sha256_file(original) != meta.original_sha256:
             problems.append("the original audio changed since analysis")
         mix = self.original()
-        parts = {t.name: self.audio(t.name).samples for t in self.scene.tracks if t.stem_audio_path}
         name = next(t.name for t in self.scene.tracks if t.role == "residual")
-        residual = parts.pop(name) if name in parts else self.audio(name).samples
-        test = null_test(mix.samples, parts, residual)
+        stems = Stems([t.name for t in self.scene.tracks if t.stem_audio_path and t.name != name], lambda n: self.audio(n).samples)
+        test = null_test(mix.samples, stems, self.audio(name).samples)
         if not test.passed:
             problems.append(f"null test failed: peak error {test.peak_error:.3g}, allowed {test.tolerance:.3g}")
         return problems, test

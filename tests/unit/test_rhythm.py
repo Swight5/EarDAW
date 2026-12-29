@@ -1,4 +1,6 @@
 import sys
+import time
+import tracemalloc
 import types
 
 import numpy as np
@@ -224,3 +226,20 @@ class TestTidyingTheBeatsOfANetwork:
         assert np.ptp(grid.local_bpm) < 1 and grid.numerator == 4
         assert [n for n in np.bincount(grid.bar_numbers)[2:-1]] == [4] * (grid.bar_numbers[-1] - 2)
 
+
+
+def test_the_grid_of_half_an_hour_needs_little_time_and_memory():
+    """Live listening builds it again for every window, over everything heard so far."""
+    beats = np.arange(0, 1800, 0.5) + np.random.default_rng(0).normal(0, 0.003, 3600)
+    tracemalloc.start()
+    try:
+        regular, filled = regular_beats(beats)
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert peak < 20e6, "every beat was compared with every other one"
+    track = BeatTrack(regular, beats[::4], 0.9, np.flatnonzero(filled))
+    began = time.thread_time()
+    grid = build_grid(track, 1800 * SR, SR)
+    assert time.thread_time() - began < 0.4
+    assert grid.numerator == 4 and grid.bpm == pytest.approx(120, abs=0.2) and len(grid.beats) == 3600

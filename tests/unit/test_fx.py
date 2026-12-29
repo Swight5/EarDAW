@@ -1,3 +1,6 @@
+import time
+import tracemalloc
+
 import numpy as np
 import pytest
 
@@ -142,3 +145,40 @@ def test_profile_has_every_field_and_survives_silence_and_mono():
 def test_profile_of_one_short_hit_does_not_crash():
     for hit in (kick(), hihat(), noise_burst(0.05)):
         fx_profile(stereo(hit), SR)
+
+
+def test_a_peak_at_the_very_top_of_the_spectrum_does_not_crash():
+    x = np.tile(np.array([0.5, -0.5], np.float32), 5 * SR)[None]
+    assert thd(x, SR).value is None and fx_profile(x, SR).rms_dbfs.value == pytest.approx(-6.02, abs=0.01)
+
+
+class TestLongRecordings:
+    """Half an hour has to be measurable in minutes, and without many copies of it in memory."""
+
+    @staticmethod
+    def drops(minutes):
+        t = np.arange(round(minutes * 60 * 8000)) / 8000
+        return (0.5 * np.random.default_rng(1).standard_normal(len(t)) * np.exp(-(t % 0.5) * 12)).astype(np.float32)[None]
+
+    @pytest.mark.parametrize("measure", [rt60, transient_sharpness])
+    def test_time_grows_with_length_and_not_with_its_square(self, measure):
+        def took(x):
+            best = 1e9
+            for _ in range(3):
+                begin = time.process_time()
+                measure(x, 8000)
+                best = min(best, time.process_time() - begin)
+            return best
+
+        measure(self.drops(0.1), 8000)  # the first call loads libraries
+        assert took(self.drops(12)) < 8 * took(self.drops(3)), "four times the length may not take sixteen times as long"
+
+    def test_memory(self):
+        x = np.tile(self.drops(2), (2, 6))[:, : 120 * SR]
+        tracemalloc.start()
+        try:
+            fx_profile(x, SR)
+            peak = tracemalloc.get_traced_memory()[1]
+        finally:
+            tracemalloc.stop()
+        assert peak < 5.5 * x.nbytes

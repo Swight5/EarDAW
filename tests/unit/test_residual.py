@@ -1,9 +1,11 @@
+import tracemalloc
+
 import numpy as np
 import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from stemsight.audit.residual import TOLERANCE, compute_residual, energy_shares, null_test
+from stemsight.audit.residual import TOLERANCE, Stems, compute_residual, energy_shares, null_test
 
 
 def _noise(seed, ch=2, n=4096, amp=0.3):
@@ -77,3 +79,22 @@ def test_tolerance_is_absolute_within_full_scale_and_relative_above_it():
     hot = _noise(8) * np.float32(30000)  # float WAV written at integer scale
     s = {"a": _noise(9) * np.float32(30000)}
     assert null_test(hot, s, compute_residual(hot, s)).passed
+
+
+def test_only_one_stem_is_in_memory_at_a_time():
+    x = np.random.default_rng(0).standard_normal((2, 300_000)).astype(np.float32)
+    names = [f"s{i}" for i in range(12)]
+    tracemalloc.start()
+    try:
+        assert null_test(x, Stems(names, lambda name: x / 16), x * 0.25).passed
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert peak < 7 * x.nbytes, "twelve stems at once would be more"
+
+
+def test_stems_that_are_read_on_demand():
+    s = Stems(["a", "b"], lambda name: np.full((1, 2), ord(name), np.float32))
+    assert list(s) == ["a", "b"] and len(s) == 2 and s["b"][0, 0] == 98 and "c" not in s
+    with pytest.raises(KeyError):
+        s["c"]

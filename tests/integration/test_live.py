@@ -3,6 +3,7 @@
 No test here opens a microphone.
 """
 
+import gc
 import json
 import time
 
@@ -60,12 +61,19 @@ def session(tune, tmp_path_factory):
 
         def saved():
             real()
-            if s.scene.revision % 7 == 0 or s.scene.status == "refining" and s.scene.locked not in [k for k, *_ in seen]:
-                project = ProjectReader(root)
-                problems, test = project.check()
-                seen.append((s.scene.locked, problems, test.passed, project.scene.meta.refinement_status))
+            project = ProjectReader(root)
+            problems, test = project.check()
+            seen.append((s.scene.locked, problems, test.passed, project.scene.meta.refinement_status))
 
         s.scene_saved = saved
+        s.looked_at = []
+        tidy = s.tidy
+
+        def tidied():
+            tidy()
+            s.looked_at.append(len(gc.get_objects()))
+
+        s.tidy = tidied
 
     s, told = record(root, tune.audio, speed=2.0, before=watch)
     return s, told, root, seen
@@ -84,6 +92,11 @@ class TestSession:
         seen = session[3]
         assert len(seen) >= 4 and all(problems == [] and passed for _, problems, passed, _ in seen)
         assert {"draft", "refining"} <= {status for *_, status in seen}
+
+    def test_python_never_stops_all_threads_to_search_the_whole_project_for_garbage(self, session):
+        looked_at = session[0].looked_at
+        assert len(looked_at) >= 3 and all(n < 20_000 for n in looked_at), "what earlier windows left must be set aside"
+        assert gc.get_freeze_count() == 0, "afterwards the program is as it was"
 
     def test_drafts_come_first_and_pass_b_supersedes_them(self, session):
         lines = ProjectReader(session[2]).revisions()
