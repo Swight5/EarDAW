@@ -68,6 +68,18 @@ class Ring:
         return out
 
 
+def wav_header(frames: int, channels: int, sample_rate: int) -> bytes:
+    """The first `HEADER` bytes of a 32-bit float WAV file."""
+    frame = 4 * channels
+    size = frames * frame
+    return (
+        struct.pack("<4sI4s", b"RIFF", HEADER - 8 + size, b"WAVE")
+        + struct.pack("<4sIHHIIHHH", b"fmt ", 18, 3, channels, sample_rate, sample_rate * frame, frame, 32, 0)
+        + struct.pack("<4sII", b"fact", 4, frames)
+        + struct.pack("<4sI", b"data", size)
+    )
+
+
 class Spool:
     """A 32-bit float WAV file that grows at its end. Audio is (channels, frames).
 
@@ -90,14 +102,7 @@ class Spool:
         self.close()
 
     def _header(self) -> bytes:
-        frame = 4 * self.channels
-        size = self.frames * frame
-        return (
-            struct.pack("<4sI4s", b"RIFF", HEADER - 8 + size, b"WAVE")
-            + struct.pack("<4sIHHIIHHH", b"fmt ", 18, 3, self.channels, self.sample_rate, self.sample_rate * frame, frame, 32, 0)
-            + struct.pack("<4sII", b"fact", 4, self.frames)
-            + struct.pack("<4sI", b"data", size)
-        )
+        return wav_header(self.frames, self.channels, self.sample_rate)
 
     def append(self, x: np.ndarray) -> None:
         if (self.frames + x.shape[1]) * 4 * self.channels > LARGEST:

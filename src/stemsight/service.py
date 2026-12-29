@@ -1,4 +1,4 @@
-"""The one API behind the command line, the MCP server and the studio (Phase 4)."""
+"""The one API behind the command line, the MCP server and the studio."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import replace
+from itertools import count
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -21,6 +22,7 @@ from stemsight.plugins import (
     PluginContext,
     PluginError,
     PluginUnavailable,
+    ThemeTokens,
     can_run,
 )
 from stemsight.plugins.registry import Registry, discover
@@ -29,11 +31,17 @@ from stemsight.schema import CaptureSource, CritiqueReport, Diagnostic, Severity
 from stemsight.settings import Settings, load, settings_path
 
 if TYPE_CHECKING:
+    import numpy as np
+
     from stemsight.audit.critique import Limits
     from stemsight.engine.offline import Options
     from stemsight.live.session import LiveOptions, LiveSession, Source
+    from stemsight.project.follow import Follower
     from stemsight.project.library import ProjectEntry
     from stemsight.render import Render
+    from stemsight.render.stream import WavView
+    from stemsight.views.packet import Packet
+    from stemsight.views.search import Found
 
 Message = dict[str, Any]
 Listener = Callable[[Message], None]
@@ -194,6 +202,16 @@ class SceneService:
             out += live_weights(self._here(options), live, self.registry)
         return out
 
+    def needs_nothing(self, options: Options, live: LiveOptions | None = None) -> None:
+        """Raise if models are missing. A program may not start downloads: that is for a person, who sees size and license first."""
+        from stemsight.models.weights import model_list
+
+        missing = model_list(self.downloads(options, live), self.cache_dir)
+        if missing:
+            names = ", ".join(f"{m.name} ({m.size / 1e6:.0f} MB, {m.license or 'license not stated'})" for m in missing)
+            command = "stemsight setup" + (" --quality deep" if options.quality == "deep" else "") + (" --live" if live else "")
+            raise PluginUnavailable(f"this needs models that are not on this computer yet: {names}. Ask the user to run `{command}` in a terminal, or try speech=false and quality=fast")
+
     def _here(self, options: Options) -> Options:
         return options if options.cache_dir else replace(options, cache_dir=self.cache_dir)
 
@@ -323,6 +341,46 @@ class SceneService:
             report = critique(project.scene, project.original().samples, stems, checks, limits)
         return narrow(report, checks, bar_start, bar_end, min_severity)
 
+    # -- for looking and listening ---------------------------------------------------------------------
+
+    def follow(self, project: ProjectReader, revision: int) -> Follower:
+        """Everything that changes in this project after `revision`, whoever changes it."""
+        from stemsight.project.follow import Follower
+
+        return Follower(self.existing(project.root), revision)
+
+    def search(self, project: ProjectReader, text: str, limit: int = 200) -> Found:
+        """What somebody typed in plain words, such as "snare hits in bar 12"."""
+        from stemsight.views.search import search
+
+        return search(project.scene, project.critique, text, limit)
+
+    def packet(self, project: ProjectReader, max_tokens: int) -> Packet:
+        """What an agent gets to see of this project, in at most so many tokens."""
+        from stemsight.views import context_packet
+
+        return context_packet(project.scene, project.critique, max_tokens)
+
+    def sound(self, project: ProjectReader, track: str | None) -> WavView:
+        """A track, or the original for None, as a WAV file of which any part can be read."""
+        from stemsight.render.stream import WavView
+
+        self.existing(project.root)
+        return WavView(project, track)
+
+    def peaks(self, project: ProjectReader, track: str | None, first: int = 0) -> np.ndarray:
+        """The outline of a track for drawing it, as (buckets, 2) of 16-bit numbers."""
+        from stemsight.render.peaks import peaks
+
+        self.existing(project.root)
+        return peaks(project, track, first)
+
+    def theme(self, name: str = "midnight") -> ThemeTokens:
+        """The colors of a theme plugin."""
+        return self._ready("themes", name, self.context()).tokens()
+
+    # -- new files -------------------------------------------------------------------------------------
+
     def renders(self, project: ProjectReader) -> Path:
         """The one folder in a project where new sounds may go. It may not exist yet."""
         return self._new(self.existing(project.root) / RENDERS / "x.wav").parent
@@ -345,9 +403,12 @@ class SceneService:
         target = self._new(output) if output is not None else None
         return render.write(project, render.plan(project, solo, mute, bars, seconds), target, folder)
 
-    def export(self, project: ProjectReader, exporter: str, dest: str | Path, config: Mapping[str, object] | None = None) -> list[Path]:
-        """Write the project in another format and return the files."""
+    def export(self, project: ProjectReader, exporter: str, dest: str | Path | None = None, config: Mapping[str, object] | None = None) -> list[Path]:
+        """Write the project in another format and return the files. By default into a new folder in the project's renders folder."""
         self.existing(project.root)
+        if dest is None:
+            folder = self.renders(project)
+            dest = next(p for n in count(1) if not (p := folder / f"{exporter}{f'-{n}' if n > 1 else ''}").exists())
         ctx, dest = self.context(config), self._new(dest)
         plugin: ExporterPlugin = self._ready("exporters", exporter, ctx)
         dest.mkdir(parents=True, exist_ok=True)

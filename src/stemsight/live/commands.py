@@ -71,14 +71,23 @@ class Gate:
     def __init__(self, wake_phrase: str, kind: str):
         self.wake_phrase, self.kind = wake_phrase, kind
         self._woke: float | None = None
-        self._armed: tuple[float, Literal["wake_phrase", "key"]] | None = None
+        self._armed: tuple[float, float, Literal["wake_phrase", "key"]] | None = None  # from, until, by
 
     def woke(self, at_sec: float) -> None:
         """The wake phrase was found in the sound, ending at about this time."""
         self._woke = at_sec
 
     def arm(self, at_sec: float, by: Literal["wake_phrase", "key"] = "key") -> None:
-        self._armed = (at_sec, by)
+        self._armed = (at_sec, at_sec + ARMED_SEC, by)
+
+    def hold(self, at_sec: float) -> None:
+        """A key went down and stays down."""
+        self._armed = (at_sec, float("inf"), "key")
+
+    def release(self, at_sec: float) -> None:
+        """The key came up. What began before that still counts, because phrases are understood only after they end."""
+        if self._armed and self._armed[1] == float("inf"):
+            self._armed = (self._armed[0], at_sec, "key")
 
     def judge(self, e: SpeechEvent, music: float, snr_db: float) -> Command | None:
         """Decide about a finished phrase. None means that nobody was addressing StemSight."""
@@ -94,8 +103,8 @@ class Gate:
             rest = without_wake(text, self.wake_phrase)
             text = text if rest is None else rest
             self._woke = None
-        elif self._armed and 0 <= e.start_sec - self._armed[0] <= ARMED_SEC:
-            by = self._armed[1]
+        elif self._armed and self._armed[0] <= e.start_sec <= self._armed[1]:
+            by = self._armed[2]
         if by is None:
             return None
         self._armed = None

@@ -7,8 +7,9 @@ import signal
 import sys
 import threading
 import time
+import webbrowser
 from collections.abc import Iterator, Sequence
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import fields
 from enum import StrEnum
 from pathlib import Path
@@ -490,6 +491,40 @@ def mcp(
 
     with _explained():
         run(allowed([f.expanduser().absolute() for f in allow or []], load().folders), _pairs(settings or [], "--set"))
+
+
+@app.command()
+def ui(
+    allow: Annotated[list[Path] | None, typer.Option(metavar="FOLDER", help="Show the projects in this folder. Can be repeated.  [default: folders in the settings, else ~/StemSight]", show_default=False)] = None,
+    port: Annotated[int | None, typer.Option(min=0, max=65535, help="Port on this computer.  [default: 8420, or a free one if that is taken]", show_default=False)] = None,
+    simulate: Annotated[Path | None, typer.Option(metavar="FILE", help="Play this audio file when you press L, instead of using a microphone.")] = None,
+    open_browser: Annotated[bool, typer.Option("--open/--no-open", help="Open the page in your browser.")] = True,
+) -> None:
+    """Open the studio in your browser: see, hear and search everything that was heard.
+
+    It runs on this computer only, and stops with Ctrl-C.
+    """
+    from stemsight.folders import allowed
+    from stemsight.ingest.files import AudioFileError, load_audio
+    from stemsight.live.simulate import Simulated
+    from stemsight.studio.server import PORT, Studio
+
+    with _explained(AudioFileError):
+        service, source = SceneService(folders=allowed([f.expanduser().absolute() for f in allow or []], load().folders)), None
+        if simulate:
+            audio, name = load_audio(simulate), simulate.name
+            source = lambda: Simulated(audio.samples, audio.sample_rate, name=name)  # noqa: E731
+        try:
+            studio = Studio(service, PORT if port is None else port, source)
+        except OSError as e:
+            if port is not None:
+                _fail(f"port {port} cannot be used: {e.strerror}")
+            studio = Studio(service, 0, source)
+        typer.echo(f"The studio is at {studio.url}\nIt shows the projects in {', '.join(str(f) for f in service.folders.roots) if service.folders else ''}. Stop it with Ctrl-C.")
+        if open_browser:
+            threading.Timer(0.5, lambda: webbrowser.open(studio.url)).start()
+        with suppress(KeyboardInterrupt):
+            studio.serve()
 
 
 @app.command()

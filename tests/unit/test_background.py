@@ -31,7 +31,7 @@ class Service:
             raise MicrophoneOff("the microphone is off")
         return Settings(microphone_allowed=True)
 
-    def listen(self, target=None, options=None, live=None, device=None, entry_point="library"):
+    def listen(self, target=None, options=None, live=None, source=None, device=None, entry_point="library"):
         self.publish("analysis_progress", stage="loading models", fraction=0)
         if self.fails == "before":
             raise PluginError("no such device")
@@ -200,3 +200,10 @@ class TestRequests:
         heard(service, "for the next one")
         first.join(3)
         assert got == [None] and b.wait_command(1)["text"] == "for the next one"
+
+    def test_a_file_can_play_the_microphone_without_permission(self):
+        """`stemsight ui --simulate`: no microphone is opened, so nobody has to allow one."""
+        service = Service(allowed=False)
+        b = Background(service)
+        assert b.start(live=LIVE, source=object())["device"] == "Mic"
+        service.over.set()

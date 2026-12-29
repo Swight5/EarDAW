@@ -25,7 +25,7 @@ def private_words() -> dict[str, re.Pattern[bytes]]:
     if mail and not mail.endswith(".invalid"):
         words["an e-mail address"] = mail
     found = {what: re.compile(re.escape(word.encode()), re.IGNORECASE) for what, word in words.items() if len(word) > 3}
-    return found | {"a path in somebody's home folder": re.compile(rb"(/Users|/home|\\\\Users)[/\\\\]+[\w.-]+")}
+    return found | {"a path in somebody's home folder": re.compile(rb"(/Users|/home|\\Users)[/\\]+[\w.-]+")}
 
 
 def contents(archive: Path) -> dict[str, bytes]:

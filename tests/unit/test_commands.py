@@ -110,3 +110,29 @@ def test_finding_the_wake_phrase_however_it_was_spelled(heard, rest):
 )  # fmt: skip
 def test_the_few_known_commands(text, action):
     assert action_of(text) == action
+
+
+class TestHolding:
+    """In the studio the key stays down while somebody talks."""
+
+    def test_it_never_wears_off(self, gate):
+        gate.hold(9.0)
+        assert gate.judge(phrase("stop listening", 9.0 + 5 * ARMED_SEC), **CLEAR).action == "stop"
+
+    def test_letting_go_ends_it_even_before_the_phrase_was_understood(self, gate):
+        gate.hold(9.0)
+        gate.release(12.0)
+        assert gate.judge(phrase("stop listening", 10.0), **CLEAR).action == "stop"
+        gate.hold(20.0)
+        gate.release(21.0)
+        assert gate.judge(phrase("stop listening", 22.0), **CLEAR) is None
+
+    def test_letting_go_of_nothing_does_nothing(self, gate):
+        gate.release(3.0)
+        gate.arm(9.0)
+        gate.release(9.1)  # the Enter key is no key that is held
+        assert gate.judge(phrase("stop listening", 11.0), **CLEAR).accepted
+
+    def test_it_does_not_help_a_file_or_a_song(self, gate):
+        gate.hold(9.0)
+        assert gate.judge(phrase("stop listening"), music=0.5, snr_db=30.0).reason == "music_is_playing"

@@ -160,6 +160,12 @@ class LiveSession:
         self.gate.arm(self._captured())
         self.log("command_armed", by="key")
 
+    def hold(self, down: bool) -> None:
+        """The user pressed a key, or let go of it. What is said in between may be a command."""
+        (self.gate.hold if down else self.gate.release)(self._captured())
+        if down:
+            self.log("command_armed", by="key")
+
     def _captured(self) -> float:
         """Seconds of sound that the device has heard by now, including what is still on its way."""
         frames, when = self._arrived

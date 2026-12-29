@@ -20,6 +20,9 @@ dependencies = [
   "typer>=0.16",
   "jsonschema>=4.23",
   "mcp>=2.4,<3",
+  "fastapi>=0.115,<1",
+  "uvicorn>=0.35",
+  "websockets>=13",
 ]
 
 [project.optional-dependencies]

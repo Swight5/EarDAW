@@ -14,7 +14,7 @@ from anyio import from_thread
 from pydantic import BaseModel, ConfigDict, Field
 
 from stemsight.live.background import Background
-from stemsight.plugins import AgentTool, PluginUnavailable
+from stemsight.plugins import AgentTool
 from stemsight.project import ProjectReader
 from stemsight.schema import Drum, Scene, Severity
 from stemsight.service import SceneService
@@ -257,22 +257,12 @@ class Tools:
 
     # -- making projects ----------------------------------------------------------------------------------
 
-    def _needs_nothing(self, options: Any, live: Any = None) -> None:
-        """A program may not start downloads. That is for the user, who sees the size and the license first."""
-        from stemsight.models.weights import model_list
-
-        missing = model_list(self.service.downloads(options, live), self.service.cache_dir)
-        if missing:
-            names = ", ".join(f"{m.name} ({m.size / 1e6:.0f} MB, {m.license or 'license not stated'})" for m in missing)
-            command = "stemsight setup" + (" --quality deep" if options.quality == "deep" else "") + (" --live" if live else "")
-            raise PluginUnavailable(f"this needs models that are not on this computer yet: {names}. Ask the user to run `{command}` in a terminal, or try speech=false and quality=fast")
-
     def analyze_file(self, a: AnalyzeFile) -> Analyzed:
         from stemsight.engine.offline import Options
 
         options = Options(quality=a.quality, speech=a.speech, language=a.language, config=dict(self.config or {}))
         self.service.existing(a.path)
-        self._needs_nothing(options)
+        self.service.needs_nothing(options)
         with self._analysis:
             project = self.service.analyze(a.path, options=options, overwrite=a.overwrite)
         return Analyzed(project_id=project.scene.project_id, path=str(project.root), overview=overview(project.scene, project.critique))
@@ -284,7 +274,7 @@ class Tools:
         live = LiveOptions(max_minutes=a.duration_sec / 60 if a.duration_sec else None, voice_commands=a.voice_commands, wake_phrase=self.service.settings().wake_phrase)
         options = Options(quality=a.quality, speech=a.speech, language=a.language, config=dict(self.config or {}))
         self.recording.allowed(live)  # before anything else, so that the answer is about the permission
-        self._needs_nothing(options, live)
+        self.service.needs_nothing(options, live)
         m = self.recording.start(options, live, a.device, entry_point="mcp")
         deaf = m["no_commands"]
         wait = "wait_for_voice_command, " if a.voice_commands and not deaf else ""

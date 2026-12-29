@@ -13,7 +13,7 @@ from stemsight.plugins import PluginError
 
 if TYPE_CHECKING:
     from stemsight.engine.offline import Options
-    from stemsight.live.session import LiveOptions
+    from stemsight.live.session import LiveOptions, Source
     from stemsight.project import ProjectReader
     from stemsight.service import Message, SceneService
 
@@ -52,28 +52,32 @@ class Background:
         limit = self.service.check_microphone(replace(live, max_minutes=live.max_minutes or 1e-9)).max_minutes
         return live if live.max_minutes else replace(live, max_minutes=limit)
 
-    def start(self, options: Options | None = None, live: LiveOptions | None = None, device: str | None = None, target: str | None = None, entry_point: str = "library") -> Message:
-        """Open the microphone and return what was opened. Raises if its owner has not allowed that, or if it fails."""
+    def start(self, options: Options | None = None, live: LiveOptions | None = None, device: str | None = None, target: str | None = None, entry_point: str = "library", source: Source | None = None) -> Message:
+        """Open the microphone and return what was opened. Raises if its owner has not allowed that, or if it fails.
+
+        A `source` plays its part, and then no microphone is used and nobody has to allow one.
+        """
         from stemsight.live.session import LiveOptions
 
         with self._news:
             if self.running:
                 raise PluginError("a recording is running already; stop it first")
-            live = self.allowed(live or LiveOptions())
+            live = live or LiveOptions()
+            live = live if source else self.allowed(live)
             self._started, self._finished, self._project, self._error = None, {}, None, None
             self._commands.clear()
             self._takes_commands = live.voice_commands
-            self._thread = threading.Thread(target=self._run, args=(target, options, live, device, entry_point), name="stemsight-recording", daemon=True)
+            self._thread = threading.Thread(target=self._run, args=(target, options, live, device, entry_point, source), name="stemsight-recording", daemon=True)
             self._thread.start()
             self._news.wait_for(lambda: self._started or self._error or not self.running)
             if self._started:
                 return self._started
             raise self._error or PluginError("the recording ended before it began")
 
-    def _run(self, target: str | None, options: Options | None, live: LiveOptions, device: str | None, entry_point: str) -> None:
+    def _run(self, target: str | None, options: Options | None, live: LiveOptions, device: str | None, entry_point: str, source: Source | None) -> None:
         project, error = None, None
         try:
-            project = self.service.listen(target, options, live, device=device, entry_point=entry_point)
+            project = self.service.listen(target, options, live, source=source, device=device, entry_point=entry_point)
         except BaseException as e:
             error = e
         with self._news:
