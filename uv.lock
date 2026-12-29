@@ -2525,7 +2525,7 @@ requires-dist = [
     { name = "symusic", specifier = ">=0.5" },
     { name = "torch", marker = "(platform_machine != 'x86_64' and extra == 'deep') or (sys_platform != 'darwin' and extra == 'deep')", specifier = ">=2.6" },
     { name = "typer", specifier = ">=0.16" },
-    { name = "uvicorn", specifier = ">=0.30" },
+    { name = "uvicorn", specifier = ">=0.35" },
     { name = "websockets", specifier = ">=13" },
 ]
 provides-extras = ["deep", "asr", "asr-mlx", "live", "media"]

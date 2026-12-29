@@ -8,10 +8,22 @@ import pytest
 import soundfile as sf
 
 from stemsight.live.commands import WakeWord
+from stemsight.models.weights import WeightError
 from stemsight.plugins import PluginUnavailable
 from tests.synth.speech import CACHE
 
 pytestmark = pytest.mark.models
+
+
+def detector(phrase):
+    pytest.importorskip("sherpa_onnx", reason="needs `uv sync --extra live`")
+    pytest.importorskip("sentencepiece", reason="needs `uv sync --extra live`")
+    try:
+        return WakeWord(phrase)
+    except PluginUnavailable as e:
+        if isinstance(e.__cause__, WeightError):
+            pytest.skip("needs the downloaded wake phrase model")
+        raise
 
 
 def said(text, voice):
@@ -32,7 +44,7 @@ def times(wake, x):
 
 @pytest.fixture(scope="module")
 def wake():
-    return WakeWord("hey stemsight")
+    return detector("hey stemsight")
 
 
 @pytest.mark.parametrize("voice", ["Samantha", "Daniel", "Karen"])
@@ -47,6 +59,6 @@ def test_it_stays_quiet_in_noise(wake):
 
 
 def test_another_phrase_can_be_chosen_but_only_in_english():
-    assert len(times(WakeWord("okay studio"), said("Okay studio, mark this.", "Samantha"))) == 1
+    assert len(times(detector("okay studio"), said("Okay studio, mark this.", "Samantha"))) == 1
     with pytest.raises(PluginUnavailable, match="English letters"):
         WakeWord("你好")

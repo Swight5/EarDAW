@@ -14,6 +14,7 @@ from stemsight.settings import TEMPLATE
 from tests.integration.test_listen import talk
 from tests.synth.agent import agent, program
 from tests.synth.audio import SR, song
+from tests.synth.live import needs_speech_models
 
 ALLOWED = TEMPLATE.replace("allowed = false", "allowed = true\nmax_minutes = 2")
 
@@ -104,6 +105,7 @@ def test_an_agent_that_hangs_up_leaves_a_finished_recording(place):
 class TestSpokenRequests:
     @pytest.fixture
     def models(self):
+        needs_speech_models()
         return {"STEMSIGHT_CACHE": default_cache()}
 
     def test_a_request_reaches_the_agent_as_untrusted_text(self, place, models):

@@ -14,7 +14,7 @@ from stemsight.project import ProjectReader
 from stemsight.project.bundle import read_float_wav
 from stemsight.project.revisions import replay
 from tests.synth.audio import SR, song
-from tests.synth.live import record
+from tests.synth.live import needs_speech_models, record
 from tests.synth.speech import speech_at
 
 
@@ -192,6 +192,7 @@ TIMES = [1.0, 1.5, 2.0, 2.8, 3.3, 3.8, 9.0, 9.3, 9.7, 10.2]
 
 @pytest.mark.models
 def test_live_words_appear_quickly_and_become_the_final_transcript(tmp_path):
+    needs_speech_models()
     x = speech_at(WORDS, TIMES, 14).astype(np.float32)[None]
     root = tmp_path / "talk.stemsight"
     record(root, x, speed=1.0, speech=True)

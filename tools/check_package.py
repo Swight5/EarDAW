@@ -16,6 +16,7 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).parents[1]
+SHARED = {"runner", "vscode", "root", "user", "codespace"}  # accounts of CI machines and containers. They are words in code, and nobody's name
 STRAY = re.compile(r"(^|/)(__pycache__|node_modules|\.git|\.venv|\.DS_Store|\.env|\.[a-z]+_cache|\.claude)(/|$)|\.(pyc|map|tsbuildinfo|onnx\.part)$")
 
 
@@ -23,7 +24,7 @@ def private_words() -> dict[str, re.Pattern[bytes]]:
     """What must not be in an archive: this account's name, its home folder, and any address in the Git settings."""
     home, name = str(Path.home()), getpass.getuser()
     mail = subprocess.run(["git", "config", "user.email"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
-    words = {"the home folder": home, "the account name": name}
+    words = {"the home folder": home} | ({} if name in SHARED else {"the account name": name})
     if mail and not mail.endswith(".invalid"):
         words["an e-mail address"] = mail
     found = {what: re.compile(re.escape(word.encode()), re.IGNORECASE) for what, word in words.items() if len(word) > 3}

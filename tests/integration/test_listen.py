@@ -20,7 +20,7 @@ from stemsight.settings import SettingsError, allow_microphone, settings_path
 from tests.integration.test_cli import run
 from tests.integration.test_live import log
 from tests.synth.audio import SR, song
-from tests.synth.live import record, registry
+from tests.synth.live import needs_speech_models, record, registry
 from tests.unit.test_wake import said
 
 
@@ -189,6 +189,10 @@ def talk(text, before=1.0, after=14.0, music=0.0):
 
 @pytest.mark.models
 class TestVoiceCommands:
+    @pytest.fixture(autouse=True)
+    def models(self):
+        needs_speech_models()
+
     def go(self, tmp_path, x, **options):
         root = tmp_path / "x.stemsight"
         s, told = record(root, x, speed=1.0, voice_commands=True, **options)
