@@ -44,7 +44,7 @@ jobs:
           - { part: unit, os: macos-latest, python: "3.12", files: tests/unit plugins }
           - { part: plugins and studio, os: ubuntu-latest, python: "3.12", files: plugins tests/integration/test_studio.py tests/integration/test_cli.py }
           - { part: agents and demo, os: ubuntu-latest, python: "3.12", files: tests/integration/test_mcp.py tests/integration/test_sandbox.py tests/integration/test_service.py tests/integration/test_demo.py }
-          - { part: files and live, os: ubuntu-latest, python: "3.12", files: tests/integration/test_offline.py tests/integration/test_listen.py tests/integration/test_live.py }
+          - { part: files and live, os: ubuntu-latest, python: "3.12", files: tests/integration/test_offline.py tests/integration/test_listen.py tests/integration/test_live.py tests/integration/test_mcp_live.py }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
