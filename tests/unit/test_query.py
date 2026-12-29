@@ -101,3 +101,15 @@ def test_a_track_that_does_not_exist(scene):
 def test_a_text_without_a_word(scene):
     with pytest.raises(ValueError, match="text"):
         find(scene, Query(text="?!"))
+
+
+def test_words_only_from_the_bars_that_were_asked_for(scene):
+    """One phrase can run through several bars. "home" is said in only one of them."""
+    copy = scene.model_copy(deep=True)
+    speech = next(e for e in copy.track("vocals").events if e.type == "speech")
+    sr, last = copy.meta.sample_rate, speech.words[-1]
+    speech.start_sample, speech.start_sec, speech.end_sample, speech.end_sec = 0, 0.0, 8 * sr, 8.0
+    last.start_sample, last.start_sec, last.end_sample, last.end_sec = round(2.1 * sr), 2.1, round(2.5 * sr), 2.5
+    assert [len(find(copy, Query(text="home", bars=(b, b)))) for b in (1, 2, 3, 4)] == [0, 1, 0, 0]
+    speech.words = []
+    assert len(find(copy, Query(text="home", bars=(4, 4)))) == 0 or find(copy, Query(text="home", bars=(4, 4)))[0].words is None

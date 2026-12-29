@@ -8,7 +8,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from stemsight.folders import Folders
+from stemsight.folders import Folders, NotAllowed
 
 DEPTH = 6  # folders below an allowed one
 MOST = 20_000  # folders looked at in all
@@ -34,6 +34,23 @@ def _id_of(scene: Path) -> str | None:
         return found if _ID.fullmatch(f'"project_id":"{found}"') else None
     except (OSError, ValueError, KeyError, TypeError, RecursionError):
         return None
+
+
+def findable(folders: Folders, folder: Path) -> Path:
+    """`folder`, or the closest one around it in which `projects_in` finds a new project."""
+    found: list[Path] = []
+    for root in folders.roots:
+        if not folder.is_relative_to(root):
+            continue
+        here = root
+        for name in ("", *folder.relative_to(root).parts[: DEPTH - 1]):
+            if name.startswith(".") or (here / name / "scene.json").is_file():
+                break
+            here = here / name
+            found.append(here)
+    if not found:
+        raise NotAllowed(f"{folder} lies in a project, and nothing can be written beside that; allow the folder around it")
+    return max(found, key=lambda p: len(p.parts))
 
 
 def projects_in(folders: Folders) -> list[ProjectEntry]:

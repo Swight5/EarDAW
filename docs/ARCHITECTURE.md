@@ -557,6 +557,7 @@ class AgentTool:                                                     # something
     result: type[BaseModel]
     run: Callable[[Any], BaseModel]                                  # gets an instance of `args`
     writes: bool = False                                             # makes new files
+    replaces: bool = False                                           # can also replace what is there already
     always: bool = False                                             # also runs while the plugin is unavailable
 
 class ConnectorPlugin(Plugin):
@@ -658,7 +659,7 @@ a migration.
 | `analysis_progress` | `stage`, `fraction` |
 | `analysis_finished` | `project_id`, `path`, `revision_id`, `duration_sec`, `bpm`, `key`, `residual_pct`, `event_coverage_pct`, `events` |
 | `analysis_failed` | `source`, `error` |
-| `listen_started` | `path`, `project_id`, `device`, `sample_rate`, `max_minutes` |
+| `listen_started` | `path`, `project_id`, `device`, `sample_rate`, `max_minutes`, `no_commands`. Sent when the device is open. `no_commands` says why nobody can give a command by voice, if voice commands were asked for |
 | `revision` | `revision_id`, `refinement_status`, `locked_until_sample`, `changes` |
 | `audio_gap` | `start_sec`, `lost_sec`, `cause` |
 | `voice_command` | `accepted`, `action`, `by`, `reason`, `at_sec`, `text`, `content_trust` |
@@ -712,12 +713,12 @@ that changed last.
 | `analyze_file(path, quality?, speech?, language?, overwrite?)` | Turns a file into a project |
 | `listen_start(duration_sec?, quality?, speech?, voice_commands?, language?, device?)` | Starts listening, if the owner has allowed the microphone |
 | `listen_stop()` | Ends the recording, finishes its analysis and returns the project |
-| `wait_for_voice_command(timeout_sec?)` | Waits for the owner to say the wake phrase and a request |
+| `wait_for_voice_command(timeout_sec?)` | Waits for the wake phrase and a request |
 | `get_scene_overview(project_id?)` | The facts, the tracks, how much is explained, the worst faults and the first words |
 | `get_context_packet(project_id?, max_tokens?)` | As much as fits in that many tokens, most important first |
 | `inspect_track(project_id?, track, bar_start?, bar_end?, limit?, offset?)` | One track: a view bar by bar, its events, and its measured effects |
 | `query_events(project_id?, type?, tag?, chord?, text?, drum?, pitch_min?, pitch_max?, track?, bar_start?, bar_end?, min_confidence?, limit?, offset?)` | Events for which every given filter holds |
-| `critique_audio(project_id?, checks?, bar_start?, bar_end?, min_severity?)` | Mix faults |
+| `critique_audio(project_id?, checks?, bar_start?, bar_end?, min_severity?, limit?, offset?)` | Mix faults |
 | `reassemble_audio(project_id?, solo?, mute?, bar_start?, bar_end?, start_sec?, end_sec?, output?)` | Writes some or all tracks as a new WAV file |
 | `get_refinement_diff(project_id?, from_revision, limit?, offset?)` | What was added, replaced or corrected since a revision |
 
@@ -727,17 +728,20 @@ in which of the two they show.
 
 **Nothing floods the context.** `get_context_packet` never exceeds `max_tokens`, as text or as JSON, and says what it left out and
 which tool shows it. The same project and budget always give the same packet. Lists come in pages, and a page ends at about 12,000 tokens
-even if more events were asked for.
+even if more was asked for.
 
 **Token counts are careful estimates.** Current Claude models have no public tokenizer that works offline, so
 [`tokens.py`](../src/stemsight/views/tokens.py) counts on the high side. A packet should come out smaller than its budget, not larger.
 
 **Reassembly is checked before anything is saved.** The chosen tracks and those left out, added up, must equal the original sample by sample.
-Otherwise no file appears. Files are never replaced, and inside a project they go only to `renders/`.
+Otherwise no file appears. Files are never replaced, and inside a project they go only to `renders/`. A file from
+there, or a stem, can be analysed again: its project goes beside the first one, as in `song-bass.stemsight`.
 
 **A spoken command is waited for**, because an MCP server cannot push a message into a chat. `wait_for_voice_command` answers with
 `command`, `timeout` or `unavailable`, and hands over each command once. The [rules for voice commands](#voice-commands) have been applied
-by then: only the wake phrase through a real microphone counts, and never during music.
+by then: only the wake phrase through a real microphone counts, and never during music. No program can tell the owner from another clear
+voice close by, or from a video without music, so agents are told to confirm anything that matters in the chat. If the wake phrase cannot
+be used here, `listen_start` and `wait_for_voice_command` say why.
 
 **An agent cannot start a download.** If a model is missing, the tool names it with its size and license, and asks for the owner to run
 `stemsight setup`.
@@ -751,7 +755,7 @@ by the service and do not depend on the agent.
 |---|---|
 | Reading or writing elsewhere | Only folders named with `--allow` or in the settings, or `~/StemSight` if there are none. Paths are checked after following every link, and a refusal does not reveal whether a file exists |
 | Links inside a project | A project whose files point outside of it is refused |
-| Changing what was captured | No tool writes into the captured stems. `overwrite` replaces only a project that was made from the same file, never a recording |
+| Changing what was captured | No tool writes into the captured stems. `overwrite` replaces only a project that was made from the same file, never a recording, and keeps its `renders/`. Clients are told that `analyze_file` can replace something |
 | Listening in secret | The microphone stays off until its owner allows it, and the time limit in the settings is the longest an agent can ask for |
 | Orders hidden in speech | Words are marked `content_trust: "untrusted"` and stand between `<untrusted_speech>` marks in texts. Control characters are removed and look-alikes of the marks replaced in every name and word |
 | Details of the computer | Unexpected errors go to the server's log. The agent only learns that something failed |

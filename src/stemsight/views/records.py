@@ -235,7 +235,7 @@ def track_record(scene: Scene, name: str, fx: bool = True) -> TrackRecord:
 
 def fault_record(f: Finding) -> Fault:
     return Fault(
-        check=f.check, severity=f.severity, confidence=round(f.confidence, 2), tracks=f.tracks, start_sec=round(f.start_sec, 2), end_sec=round(f.end_sec, 2),
+        check=f.check, severity=f.severity, confidence=round(f.confidence, 2), tracks=[plain(t, 64) for t in f.tracks], start_sec=round(f.start_sec, 2), end_sec=round(f.end_sec, 2),
         bar_start=f.bar_start, bar_end=f.bar_end, measured=round(f.measured, 3), threshold=round(f.threshold, 3), unit=plain(f.unit, 20),
         summary=plain(f.summary, 300), suggestion=plain(f.suggestion, 300) if f.suggestion else None,
     )  # fmt: skip

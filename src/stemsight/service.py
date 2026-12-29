@@ -11,7 +11,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from stemsight.folders import RENDERS, Folders
+from stemsight.folders import RENDERS, Folders, project_around
 from stemsight.models.weights import Weight, default_cache
 from stemsight.plugins import (
     AgentTool,
@@ -137,9 +137,15 @@ class SceneService:
     # -- projects ----------------------------------------------------------------------------------
 
     def target_for(self, source: str | Path) -> Path:
-        """Where the project of an audio file goes unless something else is said."""
+        """Where the project of an audio file goes unless something else is said: next to it, or beside the project it is in."""
         name = f"{Path(source).stem}.stemsight"
-        return self.folders.existing(source).with_name(name) if self.folders else Path.cwd() / name
+        if not self.folders:
+            return Path.cwd() / name
+        from stemsight.project.library import findable
+
+        source = self.folders.existing(source)
+        around = project_around(source)
+        return findable(self.folders, source.parent) / (f"{around.stem}-{name}" if around else name)
 
     def existing(self, path: str | Path) -> Path:
         """Where a file is, if it may be used here."""
@@ -243,7 +249,7 @@ class SceneService:
         """Raise unless the user's settings allow a recording like this."""
         allowed, path = load(), settings_path()
         if not allowed.microphone_allowed:
-            raise MicrophoneOff(f"the microphone is off. To allow it, write these two lines into {path}:\n[microphone]\nallowed = true")
+            raise MicrophoneOff(f"the microphone is off. To allow it, set allowed = true under [microphone] in {path}. If that section or the file is not there yet, add these two lines:\n[microphone]\nallowed = true")
         if live.max_minutes is None or live.max_minutes > allowed.max_minutes:
             raise MicrophoneOff(f"recordings may last {allowed.max_minutes:g} minutes at most; its owner can change max_minutes in {path}")
         return allowed

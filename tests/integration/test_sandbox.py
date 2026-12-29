@@ -88,3 +88,12 @@ def test_no_project_yet(tmp_path):
 
 def test_a_person_at_the_command_line_is_not_limited(place):
     assert SceneService().open(place / "private" / "song.stemsight").scene
+
+
+def test_a_track_of_a_project_becomes_a_project_beside_it(service, place):
+    solo = service.reassemble(service.open("song.stemsight"), solo=["bass"], output="song.stemsight/renders/bass.wav")
+    project = service.analyze(solo.path, options=FAST)
+    assert project.root == (place / "music" / "song-bass.stemsight").resolve()
+    assert service.project(project.scene.project_id).root == project.root
+    again = service.analyze(solo.path, options=FAST, overwrite=True)
+    assert again.root == project.root and solo.path.exists()

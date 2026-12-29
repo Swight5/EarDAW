@@ -272,9 +272,12 @@ class EarshotBridge(ConnectorPlugin):
             folder.mkdir(exist_ok=True)
             files = []
             for take in takes[: args.takes]:
-                part = folder / f".{take.name}.{os.getpid()}.part"
-                shutil.copyfile(take, part)
+                handle, part = tempfile.mkstemp(".part", ".earshot-", folder)  # a name of its own: agents call tools in parallel
+                os.close(handle)
+                part = Path(part)
                 try:
+                    shutil.copyfile(take, part)
+                    part.chmod(0o644)
                     files.append(publish_new(part, folder, name))
                 finally:
                     part.unlink(missing_ok=True)

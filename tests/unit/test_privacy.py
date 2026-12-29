@@ -25,3 +25,21 @@ def test_no_file_names_a_home_folder():
     assert len(files) > 100
     found = {str(p.relative_to(ROOT)): sorted(set(HOME.findall(p.read_bytes())))[:3] for p in files}
     assert not {name: paths for name, paths in found.items() if paths}
+
+
+def test_the_package_check_finds_what_must_not_be_published(tmp_path):
+    """A check that never fails proves nothing, so this gives it an archive with one of each."""
+    import getpass
+    import importlib.util
+    import zipfile
+
+    spec = importlib.util.spec_from_file_location("check_package", ROOT / "tools" / "check_package.py")
+    tool = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tool)
+    bad = {"a.js": f"// {Path.home()}/x", "b.bin": f"\0{getpass.getuser().upper()}\0", "ui/node_modules/x.js": "", "ui/app.js.map": "", "c.txt": "/Users" + "/somebody/song"}
+    good = {"d.py": "x = 1", "e.md": "~/Music"}
+    with zipfile.ZipFile(tmp_path / "x.whl", "w") as z:
+        for name, text in (bad | good).items():
+            z.writestr(name, text)
+    found = " ".join(tool.problems(tmp_path / "x.whl"))
+    assert all(name in found for name in bad) and not any(name in found for name in good)

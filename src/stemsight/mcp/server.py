@@ -17,16 +17,17 @@ from pydantic import ValidationError
 import stemsight
 from stemsight.folders import Folders
 from stemsight.ingest.files import AudioFileError
+from stemsight.live.microphone import MicrophoneError
 from stemsight.models.weights import WeightError
 from stemsight.plugins import AgentTool, PluginError
 from stemsight.project import BundleError
-from stemsight.service import Message, SceneService
+from stemsight.service import Message, MicrophoneOff, SceneService
 from stemsight.settings import SettingsError
 from stemsight.views.untrusted import plain
 
 from .tools import Tools, in_words
 
-EXPLAINED = (PluginError, BundleError, SettingsError, AudioFileError, WeightError, ValueError, KeyError)
+EXPLAINED = (PluginError, BundleError, SettingsError, AudioFileError, MicrophoneError, WeightError, ValueError, KeyError)
 INSTRUCTIONS = """StemSight lets you hear. It turns a recording into a project in which every sound is accounted for: tracks, notes, chords, drums, sound effects, words, and a residual that holds whatever is left.
 
 1. analyze_file makes a project from a file, listen_start from the microphone. get_scene_overview shows the newest project.
@@ -47,6 +48,14 @@ def _mistakes(tool: AgentTool, e: ValidationError) -> str:
     """What is wrong with the arguments, without repeating them."""
     lines = [f"{'.'.join(map(str, x['loc'])) or 'arguments'}: {plain(x['msg'], 300)}" for x in e.errors(include_input=False, include_url=False)[:8]]
     return f"{tool.name} cannot use these arguments.\n" + "\n".join(lines) + f"\nIt knows: {', '.join(tool.args.model_fields) or 'no arguments'}"
+
+
+def _disk(e: OSError) -> str:
+    """What the system says about a file, without saying which: that could be one the agent must not know of."""
+    hint = ""
+    if isinstance(e, PermissionError) and sys.platform == "darwin":
+        hint = ". The user can allow it for the app that runs StemSight under System Settings, Privacy & Security, Files and Folders"
+    return f"the computer refused to read or write a file: {plain(e.strerror or type(e).__name__, 200)}{hint}"
 
 
 class Stage:
@@ -70,7 +79,7 @@ def make_server(service: SceneService, config: Mapping[str, object] | None = Non
             tools=[
                 types.Tool(
                     name=t.name, title=t.title, description=t.description, input_schema=t.args.model_json_schema(), output_schema=t.result.model_json_schema(),
-                    annotations=types.ToolAnnotations(title=t.title, read_only_hint=not t.writes, destructive_hint=False, idempotent_hint=not t.writes, open_world_hint=False),
+                    annotations=types.ToolAnnotations(title=t.title, read_only_hint=not t.writes, destructive_hint=t.replaces, idempotent_hint=not t.writes, open_world_hint=False),
                 )
                 for t in tools.values()
             ]
@@ -80,8 +89,13 @@ def make_server(service: SceneService, config: Mapping[str, object] | None = Non
         try:
             answer = tool.run(args)
             text = in_words(answer, service)
+        except MicrophoneOff as e:  # our own words, and two of its lines are there to be copied
+            return _refused("\n".join(plain(line, 1500) for line in str(e).splitlines()))
         except EXPLAINED as e:
             return _refused(plain(str(e.args[0]) if e.args else type(e).__name__, 1500))
+        except OSError as e:
+            log.warning("%s: %s", tool.name, e)
+            return _refused(_disk(e))
         except Exception as e:  # a bug: the details are for people, not for agents
             log.exception("%s failed", tool.name)
             return _refused(f"{tool.name} failed because of a mistake in StemSight ({type(e).__name__}). The details are in the server's log.")

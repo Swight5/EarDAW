@@ -5,6 +5,7 @@ from __future__ import annotations
 import threading
 import time
 from collections import deque
+from collections.abc import Callable
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
@@ -102,18 +103,23 @@ class Background:
             self._thread.join(patience)
 
     def no_commands(self) -> str | None:
-        """Why nobody can give a spoken command now, or None if somebody can."""
+        """Why nobody can give a command by voice alone now, or None if somebody can."""
         if not self.running:
             return "nothing is being recorded"
-        return None if self._takes_commands else "this recording was started without voice commands"
+        if not self._takes_commands:
+            return "this recording was started without voice commands"
+        return self._started.get("no_commands") if self._started else None
 
-    def wait_command(self, seconds: float) -> Message | None:
-        """The next spoken command or request that nobody has been given yet. None after `seconds`, or when the recording ends."""
+    def wait_command(self, seconds: float, gone: Callable[[], bool] = lambda: False) -> Message | None:
+        """The next spoken command or request that nobody has been given yet. None after `seconds`, or when the recording ends.
+
+        `gone` tells whether whoever asked has given up. Nothing is taken for them then, so the next one gets it.
+        """
         end = time.monotonic() + seconds
         with self._news:
-            while not self._commands:
+            while not self._commands or gone():
                 left = end - time.monotonic()
-                if left <= 0 or not self.running or self._finished:
+                if left <= 0 or not self.running or self._finished or gone():
                     return None
                 self._news.wait(min(left, 0.5))
             return self._commands.popleft()

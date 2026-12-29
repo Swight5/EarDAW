@@ -62,9 +62,12 @@ def test_from_start_to_stop(place):
 
         diff = bot.call("get_refinement_diff", from_revision=seen, limit=20).data
         assert diff["from_revision"] == seen < diff["to_revision"] and len(diff["changes"]) <= 20
-        everything = bot.call("get_refinement_diff", from_revision=0, limit=500).data
-        assert {"replaced_by_pass_b", "refined"} <= {c["reason"] for c in everything["changes"]}
-        assert any(c.get("replaced_by") for c in everything["changes"]), "first guesses name what took their place"
+        everything, at = [], 0
+        while at is not None:
+            page = bot.call("get_refinement_diff", from_revision=0, limit=500, offset=at).data
+            everything, at = everything + page["changes"], page.get("next_offset")
+        assert len(everything) == page["total_changes"] and {"replaced_by_pass_b", "refined"} <= {c["reason"] for c in everything}
+        assert any(c.get("replaced_by") for c in everything), "first guesses name what took their place"
 
     project = ProjectReader(root)
     heard, _ = read_float_wav(root / "original.wav")

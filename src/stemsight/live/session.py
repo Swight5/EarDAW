@@ -183,9 +183,11 @@ class LiveSession:
             dictation = self._prepare()
             self.tidy()
             self.log("session_started", source=self.source.kind, sample_rate=sr, channels=self.source.channels, quality=self.options.quality, warm_up_sec=round(time.monotonic() - begun, 2), dictation=dictation is not None, wake_phrase=self.wake is not None)  # fmt: skip
-            self._publish("listen_started", path=str(self.root), project_id=self.project_id, device=self.source.name, sample_rate=sr, max_minutes=self.live.max_minutes)
+            deaf = self.wake_problem or (None if dictation else "no recognizer for live words can be used here") if self.live.voice_commands else None
             self.recorder.start()
             self.source.start(self.recorder.callback, lambda: self.stop("user" if self.source.kind == "file" else "device_gone"))
+            # only now, because the device can still refuse
+            self._publish("listen_started", path=str(self.root), project_id=self.project_id, device=self.source.name, sample_rate=sr, max_minutes=self.live.max_minutes, no_commands=deaf)
             for name, work in (("drafts", lambda: self._pass_a(dictation)), ("refine", self._pass_b)):
                 threads.append(threading.Thread(target=self._guarded, args=(work,), name=f"stemsight-{name}", daemon=True))
                 threads[-1].start()

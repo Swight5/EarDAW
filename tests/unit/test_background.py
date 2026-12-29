@@ -15,8 +15,8 @@ from stemsight.settings import Settings
 class Service:
     """Stands in for SceneService: records until told to stop."""
 
-    def __init__(self, allowed=True, fails=None):
-        self.allowed, self.fails, self.listeners, self.session = allowed, fails, [], None
+    def __init__(self, allowed=True, fails=None, deaf=None):
+        self.allowed, self.fails, self.deaf, self.listeners, self.session = allowed, fails, deaf, [], None
         self.over = threading.Event()
 
     def subscribe(self, listener):
@@ -36,7 +36,7 @@ class Service:
         if self.fails == "before":
             raise PluginError("no such device")
         self.session = self
-        self.publish("listen_started", path="/x", project_id="live-1", device=device or "Mic", sample_rate=44100, max_minutes=live.max_minutes)
+        self.publish("listen_started", path="/x", project_id="live-1", device=device or "Mic", sample_rate=44100, max_minutes=live.max_minutes, no_commands=self.deaf)
         self.over.wait(10)
         self.session = None
         if self.fails == "later":
@@ -180,3 +180,23 @@ class TestRequests:
         service.over.clear()
         b.start(live=LIVE)
         assert b.no_commands() is None
+
+    def test_without_a_wake_phrase_nobody_can(self):
+        """The Enter key takes its place at the command line. An agent has none."""
+        service = Service(deaf="the wake phrase needs sherpa-onnx")
+        b = Background(service)
+        b.start(live=LIVE)
+        assert "sherpa-onnx" in b.no_commands()
+        service.over.set()
+
+    def test_who_gave_up_waiting_takes_nothing_away(self, service):
+        b = Background(service)
+        b.start(live=LIVE)
+        gone, got = threading.Event(), []
+        first = threading.Thread(target=lambda: got.append(b.wait_command(9, gone.is_set)))
+        first.start()
+        time.sleep(0.05)
+        gone.set()
+        heard(service, "for the next one")
+        first.join(3)
+        assert got == [None] and b.wait_command(1)["text"] == "for the next one"

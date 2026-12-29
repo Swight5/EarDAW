@@ -140,3 +140,29 @@ class TestOverviewText:
         scene = analysis.scene.model_copy(deep=True)
         scene.residual_audit.null_test.passed = False
         assert "DO NOT ADD UP" in overview_text(scene, report)
+
+
+def test_a_chord_that_never_ends_costs_no_memory(analysis):
+    """A project from somebody else may say anything. Two hundred million cells used to take gigabytes."""
+    import tracemalloc
+
+    from stemsight.views.text import bars_of
+
+    scene = analysis.scene.model_copy(deep=True)
+    scene.beat_grid = []
+    chord = next(e for t in scene.tracks for e in t.events if e.type == "chord")
+    chord.end_sample, chord.end_sec, chord.position = 10**11, 10**11 / scene.meta.sample_rate, None
+    tracemalloc.start()
+    bars = bars_of(scene)
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    assert peak < 20e6 and all(chord.symbol in b.lines[0] for b in bars[1:])
+
+
+def test_a_fault_in_many_places_is_told_briefly(report):
+    from stemsight.views.text import critique_text
+
+    f = Finding(id="x", check="masking", severity="warning", confidence=1, tracks=["bass"], start_sec=0, end_sec=1, measured=1, threshold=0, unit="dB", summary="s")
+    many = report.model_copy(update={"findings": [f.model_copy(update={"start_sec": float(k)}) for k in range(3000)]})
+    text = critique_text(many)
+    assert "2999 other places" in text and "and 2979 more" in text and estimate(text) < 600

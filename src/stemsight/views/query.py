@@ -19,7 +19,7 @@ from stemsight.schema import (
     UnclassifiedEvent,
 )
 
-from .select import select
+from .select import bar_span, select
 
 EventType = Literal["note", "chord", "drum_hit", "sfx", "speech", "unclassified"]
 _FLAT = {"Cb": "B", "Db": "C#", "Eb": "D#", "Fb": "E", "Gb": "F#", "Ab": "G#", "Bb": "A#", "E#": "F", "B#": "C"}
@@ -126,11 +126,17 @@ def find(scene: Scene, q: Query) -> list[Match]:
         raise ValueError("text needs at least one word to look for")
     tag = q.tag.casefold().strip() if q.tag is not None else None
 
+    start, end = bar_span(scene, q.bars) if q.bars else (0.0, float("inf"))
+
+    def sounds(e: SpeechEvent, words: tuple[int, int] | None) -> bool:
+        """One phrase can run through many bars, so its words have to be looked at one by one."""
+        return words is None or (e.words[words[0]].start_sec < end and max(w.end_sec for w in e.words[slice(*words)]) > start)
+
     out: list[Match] = []
     for track, events in select(scene, [q.track] if q.track else None, q.bars, types, q.min_confidence).items():
         for e in events:
             if isinstance(e, SpeechEvent) and said:
-                out += [Match(track, e, words) for words in _said(e, said)]
+                out += [Match(track, e, words) for words in _said(e, said) if sounds(e, words)]
                 continue
             if isinstance(e, NoteEvent) and not low <= e.midi_pitch <= high:
                 continue

@@ -1,15 +1,23 @@
 """The server object in this process: what is hard to provoke from outside."""
 
+import threading
+import time
+
+import anyio
+import numpy as np
 import pytest
 
 from stemsight.folders import Folders
+from stemsight.live.background import Background
 from stemsight.mcp.server import INSTRUCTIONS, make_server
 from stemsight.mcp.tools import PAGE_TOKENS
 from stemsight.models.weights import MANIFEST
 from stemsight.plugins.registry import Registry
 from stemsight.plugins.testing import sample_analysis
 from stemsight.project import save_project
+from stemsight.schema import Finding
 from stemsight.service import SceneService
+from stemsight.settings import Settings
 from stemsight.views.tokens import estimate
 from tests.synth.agent import agent
 from tests.unit.test_packet import long
@@ -112,3 +120,95 @@ def test_a_broken_plugin_costs_only_its_own_tools(tmp_path):
     with agent(make_server(service)[0]) as bot:
         assert len(bot.tools()) == 11 and "nothing is being recorded" in bot.refused("listen_stop")
     assert len(service.problems) == 2
+
+
+@pytest.mark.parametrize(("error", "says"), [(PermissionError(13, "Permission denied", "/secret/a.wav"), "Permission denied"), (OSError(28, "No space left on device", "/secret/a.wav"), "No space left"), (OSError("/secret/x"), "OSError")])
+def test_trouble_with_the_disk_is_named_without_the_path(service, monkeypatch, error, says):
+    def fail(*a, **k):
+        raise error
+
+    monkeypatch.setattr(service, "analyze", fail)
+    with agent(make_server(service)[0]) as bot:
+        told = bot.refused("analyze_file", path="a.wav", speech=False)
+    assert says in told and "mistake in StemSight" not in told and "secret" not in told
+
+
+def test_how_to_allow_the_microphone_can_be_copied(service, tmp_path, monkeypatch):
+    import tomllib
+
+    monkeypatch.setenv("STEMSIGHT_CONFIG", str(tmp_path / "config.toml"))
+    with agent(make_server(service)[0]) as bot:
+        says = bot.refused("listen_start", speech=False)
+    (tmp_path / "config.toml").write_text(says[says.index("\n[microphone]") :])
+    assert tomllib.loads((tmp_path / "config.toml").read_text()) == {"microphone": {"allowed": True}}
+    assert "under [microphone]" in says, "a file that has the section already must not get it twice"
+
+
+def test_a_microphone_that_cannot_be_opened_is_the_answer(service, tmp_path, monkeypatch):
+    from stemsight.live.microphone import MicrophoneError
+    from stemsight.live.simulate import Simulated
+
+    class Taken(Simulated):
+        def start(self, callback, ended):
+            raise MicrophoneError("Studio Mic cannot be opened: Device unavailable")
+
+    (tmp_path / "config.toml").write_text("[microphone]\nallowed = true\n")
+    monkeypatch.setenv("STEMSIGHT_CONFIG", str(tmp_path / "config.toml"))
+    monkeypatch.setattr(service, "_microphone", lambda live, device: Taken(np.zeros((1, 100), np.float32), 44100, kind="microphone"))
+    with agent(make_server(service)[0]) as bot:
+        assert "Device unavailable" in bot.refused("listen_start", speech=False)
+
+
+def test_settings_reach_every_plugin(service, monkeypatch):
+    seen = []
+    monkeypatch.setattr(service, "analyze", lambda path, options, overwrite: seen.append(options) or service.open("song.stemsight"))
+    monkeypatch.setattr(service, "check_microphone", lambda live: Settings(microphone_allowed=True))
+    monkeypatch.setattr(service, "listen", lambda target, options, live, **k: seen.append(options))
+    with agent(make_server(service, {"shifts": "2"})[0]) as bot:
+        bot.call("analyze_file", path="a.wav", speech=False)
+        bot.refused("listen_start", speech=False)
+    assert [o.config for o in seen] == [{"shifts": "2"}] * 2
+
+
+def test_a_call_that_the_agent_gave_up_leaves_the_command_for_the_next(service, monkeypatch):
+    server, tools = make_server(service)
+    waiting = threading.Event()
+    real = tools.recording.wait_command
+
+    def wait(*a):
+        waiting.set()
+        return real(*a)
+
+    monkeypatch.setattr(tools.recording, "wait_command", wait)
+    monkeypatch.setattr(Background, "running", True)
+    tools.recording._takes_commands = True
+
+    async def give_up():
+        with anyio.move_on_after(0.5):
+            await bot._client.call_tool("wait_for_voice_command", {"timeout_sec": 20})
+
+    with agent(server) as bot:
+        bot._portal.call(give_up)
+        assert waiting.is_set()
+        service.publish("voice_command", accepted=False, action=None, by="wake_phrase", reason="unknown_command", at_sec=1.0, text="louder", content_trust="untrusted")
+        time.sleep(0.7)
+        assert bot.call("wait_for_voice_command", timeout_sec=1).data["text"] == "louder"
+
+
+def test_a_long_list_of_faults_comes_in_pages(service, monkeypatch):
+    project = service.project()
+    f = Finding(id="x", check="masking", severity="warning", confidence=1, tracks=["bass"], start_sec=0, end_sec=1, measured=1, threshold=0, unit="dB", summary="words " * 40)
+    report = service.critique(project).model_copy(update={"findings": [f.model_copy(update={"start_sec": float(k)}) for k in range(1000)]})
+    monkeypatch.setattr(service, "critique", lambda *a: report)
+    with agent(make_server(service)[0]) as bot:
+        r = bot.call("critique_audio", limit=500)
+        assert estimate(r.text) < 1.3 * PAGE_TOKENS and r.data["total"] == 1000 and r.data["next_offset"] == len(r.data["findings"]) < 500
+        assert bot.call("critique_audio", limit=500, offset=r.data["next_offset"]).data["findings"][0]["start_sec"] == r.data["next_offset"]
+
+
+def test_what_a_tool_can_do_is_said_truthfully(service):
+    with agent(make_server(service)[0]) as bot:
+        tools = bot.tools()
+    assert [t.name for t in tools.values() if t.annotations.destructive_hint] == ["analyze_file"], "it can replace a project"
+    says = tools["wait_for_voice_command"].description
+    assert "never passed on" not in says and "anybody" in says.lower() and "in the chat" in says

@@ -19,6 +19,7 @@ import numpy as np
 from pydantic import ValidationError
 
 from stemsight.audit.residual import NullTest, Stems, null_test
+from stemsight.folders import RENDERS
 from stemsight.plugins import AudioBuffer
 from stemsight.schema import (
     CritiqueReport,
@@ -136,7 +137,7 @@ class ProjectWriter:
             f.write(json.dumps(diff, ensure_ascii=False) + "\n")
 
     def publish(self, scene: Scene, critique: CritiqueReport | None = None) -> None:
-        """Validate everything from the files on disk, then swap the project in."""
+        """Validate everything from the files on disk, then swap the project in. What was rendered into an old one moves along."""
         validate_scene(scene)
         self.write_json("scene.json", scene.model_dump(mode="json"))
         if critique:
@@ -149,11 +150,17 @@ class ProjectWriter:
         if self.target.exists():
             old = Path(tempfile.mkdtemp(prefix=f".{self.target.name}.old.", dir=self.target.parent)) / "p"
             os.rename(self.target, old)
+        renders = old / RENDERS if old and (old / RENDERS).is_dir() and not (old / RENDERS).is_symlink() else None
         try:
+            if renders:
+                os.rename(renders, self.root / RENDERS)
             os.rename(self.root, self.target)
         except OSError:
+            if renders and (self.root / RENDERS).exists():
+                os.rename(self.root / RENDERS, renders)
             if old:
                 os.rename(old, self.target)
+                old.parent.rmdir()
             raise
         self._published = True
         if old:
@@ -191,7 +198,10 @@ class ProjectReader:
     def revisions(self) -> list[dict[str, object]]:
         p = _inside(self.root, "revisions.jsonl")
         with _reading(p):
-            return [json.loads(line) for line in p.read_text("utf-8").splitlines() if line] if p.exists() else []
+            out = [json.loads(line) for line in p.read_text("utf-8").splitlines() if line] if p.exists() else []
+            for diff in out:
+                check_contract("revision", diff)
+            return out
 
     def file(self, rel: str) -> Path:
         p = _inside(self.root, rel)

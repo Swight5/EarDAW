@@ -171,6 +171,7 @@ class AgentTool:
     result: type[BaseModel]
     run: Callable[[Any], BaseModel]  # gets an instance of `args`; raise PluginError with a reason that helps
     writes: bool = False  # makes new files
+    replaces: bool = False  # can also replace what is there already, if asked to
     always: bool = False  # also runs while the plugin is unavailable, to say why
 
 

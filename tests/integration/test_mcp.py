@@ -57,7 +57,7 @@ class TestToolList:
         assert set(tools) == TOOLS
         for t in tools.values():
             assert t.input_schema["additionalProperties"] is False and t.output_schema["type"] == "object", t.name
-            assert t.description and t.annotations.destructive_hint is False and t.annotations.open_world_hint is False
+            assert t.description and t.annotations.destructive_hint == (t.name == "analyze_file") and t.annotations.open_world_hint is False
         assert not tools["analyze_file"].annotations.read_only_hint and tools["query_events"].annotations.read_only_hint
 
     def test_the_descriptions_do_not_fill_the_context(self, bot):

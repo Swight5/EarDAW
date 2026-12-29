@@ -2,8 +2,8 @@ import os
 
 import pytest
 
-from stemsight.folders import Folders
-from stemsight.project.library import projects_in
+from stemsight.folders import Folders, NotAllowed
+from stemsight.project.library import findable, projects_in
 
 
 def project(at, project_id, age=0, pad=0):
@@ -62,3 +62,36 @@ def test_overlapping_folders_list_a_project_once(tmp_path):
 def test_only_a_few_levels_are_searched(tmp_path, depth):
     project(tmp_path.joinpath(*["x"] * depth), "deep-song")
     assert ids(tmp_path) == (["deep-song"] if depth == 4 else [])
+
+
+class TestWhereNewProjectsGo:
+    """Only where the search looks, or nobody could ever open them by their ID."""
+
+    def test_usually_right_there(self, tmp_path):
+        (tmp_path / "a" / "b").mkdir(parents=True)
+        assert findable(Folders.of([tmp_path]), (tmp_path / "a" / "b").resolve()) == (tmp_path / "a" / "b").resolve()
+
+    @pytest.mark.parametrize("inside", ["renders", "stems", "renders/more"])
+    def test_beside_the_project_that_a_file_is_in(self, tmp_path, inside):
+        folder = project(tmp_path / "mine" / "song.stemsight", "outer-song") / inside
+        folder.mkdir(parents=True)
+        assert findable(Folders.of([tmp_path]), folder.resolve()) == (tmp_path / "mine").resolve()
+
+    @pytest.mark.parametrize("path", ["1/2/3/4/5/6/7/8", "1/.hidden/3", "1/2/3/4/5"])
+    def test_not_too_deep_and_not_hidden(self, tmp_path, path):
+        folder = tmp_path / path
+        folder.mkdir(parents=True)
+        place = findable(Folders.of([tmp_path]), folder.resolve())
+        assert folder.resolve().is_relative_to(place)
+        project(place / "new.stemsight", "new-song")
+        assert ids(tmp_path) == ["new-song"]
+
+    def test_a_closer_folder_wins(self, tmp_path):
+        deep = tmp_path.joinpath(*"12345678")
+        deep.mkdir(parents=True)
+        assert findable(Folders.of([tmp_path, deep]), deep.resolve()) == deep.resolve()
+
+    def test_an_allowed_folder_that_is_a_project_has_no_room(self, tmp_path):
+        root = project(tmp_path / "song.stemsight", "outer-song")
+        with pytest.raises(NotAllowed, match="allow the folder around it"):
+            findable(Folders.of([root]), root.resolve())

@@ -3,6 +3,8 @@
 import json
 import os
 import sys
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -199,6 +201,22 @@ class TestRender:
         earshot.mode("names a file elsewhere")
         r = call("earshot_render_sfx", description="a door")
         assert len(r.files) == 1 and (service.project().root / r.files[0]).read_bytes()[:4] == b"RIFF"
+
+    def test_two_sounds_at_once_do_not_get_mixed_up(self, earshot, call, service, monkeypatch):
+        """Agents call tools in parallel. Both copies are made before either is given its name."""
+        module = sys.modules[load_plugin(__file__).__module__]
+        both, copies, real = threading.Barrier(2, timeout=20), [], module.shutil.copyfile
+
+        def copy(src, dst):
+            real(src, dst)
+            copies.append(str(dst))
+            both.wait()
+
+        monkeypatch.setattr(module.shutil, "copyfile", copy)
+        with ThreadPoolExecutor(2) as pool:
+            made = [f.result() for f in [pool.submit(call, "earshot_render_sfx", description=d) for d in ("a door", "the rain")]]
+        assert len(set(copies)) == 2 and {f for r in made for f in r.files} == {"renders/earshot-a-door.wav", "renders/earshot-the-rain.wav"}
+        assert len(list((service.project().root / "renders").iterdir())) == 2
 
     def test_its_errors_are_passed_on(self, earshot, call, service):
         with pytest.raises(PluginError, match="no such thing"):

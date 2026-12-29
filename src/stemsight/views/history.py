@@ -6,10 +6,11 @@ from collections import Counter
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from stemsight.project.revisions import replay
+from stemsight.project.revisions import HistoryError, replay
 
 from .records import Record, Trust
 from .text import pitch_name
+from .tokens import cost
 from .untrusted import plain
 
 MOST_IDS = 50
@@ -69,7 +70,7 @@ def _said(e: Mapping[str, Any] | None) -> str | None:
         case "chord":
             return f"chord {plain(e['symbol'], 12)}"
         case "drum_hit":
-            return f"{e['drum']} hit"
+            return f"{plain(e['drum'], 12)} hit"
         case "sfx":
             return f"sound {plain(e['tags'][0]['label'], 60)}"
         case "speech":
@@ -79,6 +80,10 @@ def _said(e: Mapping[str, Any] | None) -> str | None:
     return plain(", ".join(f"{k} {v:.4g}" if isinstance(v, float) and v != round(v, 1) else f"{k} {v}" for k, v in e.items()), 200)
 
 
+def _id(text: str) -> str:
+    return plain(text, 80)
+
+
 def _change(revision: int, c: Mapping[str, Any]) -> ChangeRecord:
     before, after, path = c["before"], c["after"], c["path"].strip("/").split("/")
     event = path[-1] == "events"
@@ -86,15 +91,35 @@ def _change(revision: int, c: Mapping[str, Any]) -> ChangeRecord:
     whole = (before if gone else after) or {}
     spoken = any("text" in (x or {}) or "words" in (x or {}) for x in (before, after))
     return ChangeRecord(
-        revision=revision, op=c["op"], what=plain(path[1] if event else c["target_id"] or path[-1] or "project", 80), track=plain(path[1], 80) if event else None,
-        event_id=c["target_id"] if event else None, start_sec=round(whole["start_sec"], 3) if "start_sec" in whole else None,
-        before=_said(before), after=None if gone else _said(after), replaced_by=(after or {}).get("superseded_by") if gone else None,
+        revision=revision, op=plain(c["op"], 20), what=_id(path[1] if event else c["target_id"] or path[-1] or "project"), track=_id(path[1]) if event else None,
+        event_id=_id(c["target_id"]) if event else None, start_sec=round(whole["start_sec"], 3) if "start_sec" in whole else None,
+        before=_said(before), after=None if gone else _said(after),
+        replaced_by=[_id(i) for i in (after or {}).get("superseded_by") or []][:MOST_IDS] if gone else None,
         content_trust="untrusted" if spoken else None, reason=plain(c["reason"], 80),
     )  # fmt: skip
 
 
-def history(revisions: Sequence[Mapping[str, Any]], since: int, limit: int = 100, offset: int = 0) -> History:
-    """Everything after revision `since`, `limit` changes at a time. Locks are counted but not listed."""
+def _revision(r: Mapping[str, Any]) -> RevisionRecord:
+    return RevisionRecord(
+        revision=r["to_revision"], created_at=plain(r["created_at"], 40), status=plain(r["refinement_status"], 20),
+        counts=dict(sorted(Counter(plain(c["op"], 20) for c in r["changes"] if c["op"] != "lock").items())),
+        locked_events=sum(len((c["after"] or {}).get("events", [])) for c in r["changes"] if c["op"] == "lock"),
+    )  # fmt: skip
+
+
+def history(revisions: Sequence[Mapping[str, Any]], since: int, limit: int = 100, offset: int = 0, room: float = float("inf")) -> History:
+    """Everything after revision `since`: `limit` changes at a time, or fewer when they would take more than `room` tokens.
+
+    Locks are counted but not listed. The file may come from a stranger, so whatever it says is made harmless, and what makes
+    no sense is an error.
+    """
+    try:
+        return _history(revisions, since, limit, offset, room)
+    except (TypeError, KeyError, IndexError, AttributeError) as e:
+        raise HistoryError(f"the history of this project is damaged ({type(e).__name__})") from e
+
+
+def _history(revisions: Sequence[Mapping[str, Any]], since: int, limit: int, offset: int, room: float) -> History:
     last = revisions[-1]["to_revision"] if revisions else 0
     if not 0 <= since <= last:
         raise ValueError(f"there is no revision {since}; this project has 0 to {last}")
@@ -104,31 +129,35 @@ def history(revisions: Sequence[Mapping[str, Any]], since: int, limit: int = 100
     def content(e: Mapping[str, Any]) -> dict[str, Any]:
         return {k: v for k, v in e.items() if k != "status"}
 
-    listed = [(r["to_revision"], c) for r in new for c in r["changes"] if c["op"] != "lock"]
-    page = listed[offset : offset + limit]
-    shown = {n for n, _ in page}
-    if offset + limit >= len(listed):  # the last page also tells of revisions that only locked something
-        shown |= {r["to_revision"] for r in new if not listed or r["to_revision"] > listed[-1][0]}
     added, removed = [i for i in now if i not in old], [i for i in old if i not in now]
     changed = [i for i in now if i in old and content(now[i]) != content(old[i])]
+    net = Net(
+        added_count=len(added), removed_count=len(removed), changed_count=len(changed),
+        added=[_id(i) for i in added[:MOST_IDS]], removed=[_id(i) for i in removed[:MOST_IDS]], changed=[_id(i) for i in changed[:MOST_IDS]],
+    )  # fmt: skip
+    room -= cost(net.model_dump_json())
+
+    listed = [(r, c) for r in new for c in r["changes"] if c["op"] != "lock"]
+    changes: list[ChangeRecord] = []
+    shown: dict[int, RevisionRecord] = {}
+    for r, c in listed[offset : offset + limit]:
+        change, n = _change(r["to_revision"], c), r["to_revision"]
+        revision = None if n in shown else _revision(r)
+        room -= cost(change.model_dump_json(exclude_none=True)) + (cost(revision.model_dump_json()) if revision else 0)
+        if room < 0 and changes:
+            break
+        changes.append(change)
+        if revision:
+            shown[n] = revision
+    end = offset + len(changes)
+    if end >= len(listed):  # the last page also tells of revisions that only locked something, the latest ones if there are many
+        for r in reversed([r for r in new if not listed or r["to_revision"] > listed[-1][0]["to_revision"]]):
+            revision = _revision(r)
+            room -= cost(revision.model_dump_json())
+            if room < 0:
+                break
+            shown[revision.revision] = revision
     return History(
-        from_revision=since,
-        to_revision=last,
-        total_revisions=len(new),
-        revisions=[
-            RevisionRecord(
-                revision=r["to_revision"], created_at=r["created_at"], status=r["refinement_status"],
-                counts=dict(sorted(Counter(c["op"] for c in r["changes"] if c["op"] != "lock").items())),
-                locked_events=sum(len((c["after"] or {}).get("events", [])) for c in r["changes"] if c["op"] == "lock"),
-            )
-            for r in new
-            if r["to_revision"] in shown
-        ],  # fmt: skip
-        net=Net(
-            added_count=len(added), removed_count=len(removed), changed_count=len(changed),
-            added=added[:MOST_IDS], removed=removed[:MOST_IDS], changed=changed[:MOST_IDS],
-        ),  # fmt: skip
-        total_changes=len(listed),
-        next_offset=offset + limit if offset + limit < len(listed) else None,
-        changes=[_change(n, c) for n, c in page],
-    )
+        from_revision=since, to_revision=last, total_revisions=len(new), revisions=[shown[n] for n in sorted(shown)], net=net,
+        total_changes=len(listed), next_offset=end if end < len(listed) and limit else None, changes=changes,
+    )  # fmt: skip

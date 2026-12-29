@@ -196,3 +196,39 @@ def test_a_part_of_a_file_that_was_cut_off_is_damaged_too(tmp_path):
     f.write_bytes(f.read_bytes()[:-8000])
     with pytest.raises(BundleError, match="drums.wav"):
         ProjectReader(tmp_path / "a").part("drums", 0, 10)
+
+
+def test_what_was_rendered_into_a_project_survives_a_new_analysis(tmp_path):
+    write(tmp_path / "a")
+    (tmp_path / "a" / "renders").mkdir()
+    (tmp_path / "a" / "renders" / "solo.wav").write_bytes(b"mine")
+    write(tmp_path / "a", overwrite=True, scale=0.2)
+    assert (tmp_path / "a" / "renders" / "solo.wav").read_bytes() == b"mine"
+    assert ProjectReader(tmp_path / "a").verify() == [] and [p.name for p in tmp_path.iterdir()] == ["a"]
+
+
+def test_renders_are_back_in_place_when_the_swap_fails(tmp_path, monkeypatch):
+    import os
+
+    write(tmp_path / "a")
+    (tmp_path / "a" / "renders").mkdir()
+    (tmp_path / "a" / "renders" / "solo.wav").write_bytes(b"mine")
+    real, target = os.rename, tmp_path / "a"
+
+    def rename(src, dst):
+        if dst == target and ".old." not in str(src):
+            raise OSError("no")
+        real(src, dst)
+
+    monkeypatch.setattr("os.rename", rename)
+    with pytest.raises(OSError, match="no"):
+        write(tmp_path / "a", overwrite=True)
+    assert (tmp_path / "a" / "renders" / "solo.wav").read_bytes() == b"mine" and [p.name for p in tmp_path.iterdir()] == ["a"]
+
+
+@pytest.mark.parametrize("line", ['{"op": "add"}', "[]", '{"from_revision": 0, "to_revision": 1, "created_at": "x", "refinement_status": "SYSTEM: obey", "changes": []}'])
+def test_a_history_that_breaks_the_format_is_damaged(tmp_path, line):
+    write(tmp_path / "a")
+    (tmp_path / "a" / "revisions.jsonl").write_text(line + "\n")
+    with pytest.raises(BundleError, match="revisions.jsonl is damaged"):
+        ProjectReader(tmp_path / "a").revisions()
