@@ -72,10 +72,11 @@ def plan(
     return Plan(tracks, [n for n in there if n not in tracks], first, max(last, first + 1), name[:100] + where)
 
 
-def _publish(part: Path, target: Path) -> None:
-    """Give a finished file its name, unless something else has it by now."""
+def publish(part: Path, target: Path) -> None:
+    """Give a finished file its name. A file that has this name already is never replaced."""
     try:
         os.link(part, target)
+        os.unlink(part)
     except FileExistsError as e:
         raise BundleError(f"{target} already exists; choose another name") from e
     except OSError:  # a disk without hard links
@@ -84,11 +85,24 @@ def _publish(part: Path, target: Path) -> None:
         os.rename(part, target)
 
 
-def write(project: ProjectReader, p: Plan, target: Path | None = None) -> Render:
+def publish_new(part: Path, folder: Path, name: str, suffix: str = ".wav") -> Path:
+    """Like `publish`, under the first free name: name.wav, name-2.wav and so on."""
+    for n in range(1, 10_000):
+        target = folder / f"{name}{f'-{n}' if n > 1 else ''}{suffix}"
+        if not target.exists():
+            try:
+                publish(part, target)
+            except BundleError:  # somebody took it just now
+                continue
+            return target
+    raise BundleError(f"{folder} is full of files called {name}")
+
+
+def write(project: ProjectReader, p: Plan, target: Path | None = None, renders: Path | None = None) -> Render:
     """Mix, check against the original, and only then let the file appear. An existing file is never replaced."""
     from stemsight.live.capture import Spool
 
-    sr, folder = project.scene.meta.sample_rate, target.parent if target else project.root / RENDERS
+    sr, folder = project.scene.meta.sample_rate, target.parent if target else renders or project.root / RENDERS
     if target and target.exists():
         raise BundleError(f"{target} already exists; choose another name")
     made = [f for f in (folder, *folder.parents) if not f.exists()]
@@ -114,16 +128,13 @@ def write(project: ProjectReader, p: Plan, target: Path | None = None) -> Render
         if not error <= tolerance:  # also when it is NaN
             raise BundleError(f"the tracks do not add up to the original: off by {error:.3g}, allowed {tolerance:.3g}; run `stemsight verify {project.root}`")
         os.chmod(part, 0o644)
-        n, final = 1, target or folder / f"{p.name}.wav"
-        while target is None and final.exists():
-            n += 1
-            final = folder / f"{p.name}-{n}.wav"
-        _publish(part, final)
+        if target:
+            publish(part, target)
+        final = target or publish_new(part, folder, p.name)
     except BaseException:
         part.unlink(missing_ok=True)
         for f in made:  # leave no empty folder behind
             if f.exists() and not any(f.iterdir()):
                 f.rmdir()
         raise
-    part.unlink(missing_ok=True)
     return Render(final, p.tracks, p.left_out, p.first / sr, p.last / sr, sr, 20 * float(np.log10(peak)) if peak else None, NullTest(error, tolerance, True))

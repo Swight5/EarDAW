@@ -1,0 +1,4 @@
+[plugin]
+id = "earshot_bridge"
+class = "EarshotBridge"
+summary = "Lets agents judge and make sounds with your own copy of Earshot by @Leonxlnx"

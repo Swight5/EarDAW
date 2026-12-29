@@ -47,7 +47,8 @@ Silicon, `asr-mlx` transcribes speech without PyAV.
 ## Made to work with
 
 [Earshot](https://github.com/Leonxlnx/earshot) by [@Leonxlnx](https://github.com/Leonxlnx) lets coding agents judge and make
-sound effects. A connector planned for Phase 3 will run the copy that you installed yourself. StemSight contains no Earshot code.
+sound effects. The `earshot_bridge` connector runs the copy that you installed yourself, as a separate program. StemSight contains no
+Earshot code and never installs it.
 Copyright (c) 2026 Leon Lin, MIT license.
 
 ## License texts

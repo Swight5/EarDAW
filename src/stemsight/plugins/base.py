@@ -8,11 +8,13 @@ from abc import ABC, abstractmethod
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, ClassVar, Literal, Protocol
+from typing import TYPE_CHECKING, Any, ClassVar, Literal, Protocol
 
 import numpy as np
 
 if TYPE_CHECKING:
+    from pydantic import BaseModel
+
     from stemsight.models.weights import Weight
     from stemsight.project import ProjectReader
     from stemsight.service import SceneService
@@ -158,12 +160,30 @@ class ExporterPlugin(Plugin):
         """Write files inside `dest` and return their paths."""
 
 
+@dataclass(frozen=True, slots=True)
+class AgentTool:
+    """Something that a connector lets agents do through `stemsight mcp`."""
+
+    name: str
+    title: str
+    description: str
+    args: type[BaseModel]  # must forbid unknown fields
+    result: type[BaseModel]
+    run: Callable[[Any], BaseModel]  # gets an instance of `args`; raise PluginError with a reason that helps
+    writes: bool = False  # makes new files
+    always: bool = False  # also runs while the plugin is unavailable, to say why
+
+
 class ConnectorPlugin(Plugin):
     @abstractmethod
     def start(self, service: SceneService, ctx: PluginContext) -> None: ...
 
     @abstractmethod
     def stop(self) -> None: ...
+
+    def tools(self, service: SceneService, ctx: PluginContext) -> Sequence[AgentTool]:
+        """Tools for agents. Called without `start`, and also where the plugin is unavailable, so keep it cheap."""
+        return ()
 
 
 class CommandPlugin(Plugin):

@@ -275,6 +275,19 @@ class ConnectorContract(PluginContract):
     def test_stop_without_start(self, plugin: Any) -> None:
         plugin.stop()
 
+    def test_tools_for_agents_are_described_and_strict(self, ctx: PluginContext) -> None:
+        """Agents see the tools even where the plugin cannot run, so this is checked there as well."""
+        from stemsight.service import SceneService
+
+        for tool in self.plugin_cls().tools(SceneService(), ctx):
+            assert re.fullmatch(r"[a-z][a-z0-9_]{2,63}", tool.name) and tool.title and len(tool.description) > 20
+            assert tool.args.model_config.get("extra") == "forbid", f"{tool.name} must refuse unknown arguments"
+            schema = tool.result.model_json_schema()
+            assert schema["type"] == "object"
+            for part in (schema, *schema.get("$defs", {}).values()):
+                needed = [n for n in part.get("required", ()) if {"type": "null"} in part["properties"][n].get("anyOf", ())]
+                assert not needed, f"{tool.name}: empty fields are left out of an answer, so give {', '.join(needed)} the default None"
+
 
 class CommandContract(PluginContract):
     def test_has_a_name_and_help(self) -> None:
