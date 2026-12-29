@@ -49,6 +49,10 @@ class BeatGrid:
             i, q = i + 1, q - 1
         return Position(bar=int(bars[i]), beat=float(numbers[i] + q), grid_offset_ms=round((sec - grid_time) * 1000, 3))
 
+    def tempo_at(self, sec: float) -> float:
+        """Beats per minute at the beat that `sec` lies in."""
+        return float(self.local_bpm[int(np.clip(np.searchsorted(self.beats, sec, "right") - 1, 0, len(self.beats) - 1))])
+
     def off_grid(self, sec: float) -> float:
         """Seconds to the nearest quarter or third of a beat, which covers straight, swung and triplet playing."""
         t, _, _ = self._edges

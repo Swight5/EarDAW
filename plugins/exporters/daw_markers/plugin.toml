@@ -1,0 +1,4 @@
+[plugin]
+id = "daw_markers"
+class = "DawMarkers"
+summary = "Tempo map, section and chord markers as MIDI, and a cue sheet as CSV"

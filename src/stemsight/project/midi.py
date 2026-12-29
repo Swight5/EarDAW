@@ -4,13 +4,14 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
 from stemsight.dsp.grid import BeatGrid
-from stemsight.schema import ChordEvent, DrumEvent, NoteEvent, Track
+from stemsight.schema import ChordEvent, DrumEvent, NoteEvent, Scene, Track
 
 TICKS = 480
 BEND_RANGE = 12  # semitones
@@ -34,10 +35,9 @@ def _tempo_map(grid: BeatGrid | None) -> tuple[np.ndarray, np.ndarray, list[tupl
     return sec, ticks, bars
 
 
-def write_midi(path: Path, tracks: Sequence[Track], grid: BeatGrid | None) -> bool:
-    """Write every track that has notes or drum hits. Returns False, writing nothing, when none has."""
-    from symusic import ControlChange, Note, PitchBend, Score, Tempo, TextMeta, TimeSignature
-    from symusic import Track as MidiTrack
+def _empty_score(grid: BeatGrid | None) -> tuple[Any, Callable[[float], int]]:
+    """A score with the tempo and the bars, and the function that turns seconds into its ticks."""
+    from symusic import Score, Tempo, TimeSignature
 
     sec, ticks, bars = _tempo_map(grid)
     slope = (ticks[-1] - ticks[-2]) / (sec[-1] - sec[-2])
@@ -55,7 +55,60 @@ def write_midi(path: Path, tracks: Sequence[Track], grid: BeatGrid | None) -> bo
             last = qpm
     for tick, beats in bars:
         score.time_signatures.append(TimeSignature(int(tick), int(beats), 4))
+    return score, at
 
+
+def _save(score: Any, path: Path) -> bool:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    score.dump_midi(str(path))
+    return True
+
+
+def write_markers(path: Path, scene: Scene, grid: BeatGrid | None) -> bool:
+    """Only the tempo, and markers for sections and chords. Returns False, writing nothing, when there is none of it."""
+    from symusic import TextMeta
+
+    score, at = _empty_score(grid)
+    markers = [(s.start_sec, 0, s.label.replace("_", " ").capitalize()) for s in scene.timeline_sections]
+    markers += [(e.start_sec, 1, e.symbol) for t in scene.tracks for e in t.events if isinstance(e, ChordEvent)]
+    if not markers and grid is None:
+        return False
+    for sec, _, text in sorted(markers):
+        score.markers.append(TextMeta(at(sec), text))
+    return _save(score, path)
+
+
+def write_chord_guide(path: Path, scene: Scene, grid: BeatGrid | None) -> bool:
+    """The chords as notes: the bass around C2, the rest around C4. Returns False, writing nothing, when there are none."""
+    from symusic import Note
+    from symusic import Track as MidiTrack
+
+    from stemsight.dsp.harmony import SHAPES
+    from stemsight.schema import PITCH_CLASSES
+
+    score, at = _empty_score(grid)
+    out = MidiTrack(name="chord guide", program=0)
+    for t in scene.tracks:
+        for e in t.events:
+            if not isinstance(e, ChordEvent) or e.root is None or e.quality == "none":
+                continue
+            root, start = PITCH_CLASSES.index(e.root), at(e.start_sec)
+            low = PITCH_CLASSES.index(e.bass) if e.bass else root
+            for pitch in (36 + low, *(60 + (root + i) % 12 for i in SHAPES[e.quality])):
+                out.notes.append(Note(start, max(1, at(e.end_sec) - start), pitch, 80))
+    if not len(out.notes):
+        return False
+    out.notes.sort()
+    score.tracks.append(out)
+    return _save(score, path)
+
+
+def write_midi(path: Path, tracks: Sequence[Track], grid: BeatGrid | None) -> bool:
+    """Write every track that has notes or drum hits. Returns False, writing nothing, when none has."""
+    from symusic import ControlChange, Note, PitchBend, TextMeta
+    from symusic import Track as MidiTrack
+
+    score, at = _empty_score(grid)
     for t in tracks:
         notes = [e for e in t.events if isinstance(e, NoteEvent)]
         hits = [e for e in t.events if isinstance(e, DrumEvent)]
@@ -84,8 +137,4 @@ def write_midi(path: Path, tracks: Sequence[Track], grid: BeatGrid | None) -> bo
                     out.pitch_bends.append(PitchBend(at(e.start_sec + s), int(np.clip(round(value), -8192, 8191))))
                 out.pitch_bends.append(PitchBend(at(e.end_sec), 0))
         score.tracks.append(out)
-    if not score.tracks:
-        return False
-    path.parent.mkdir(parents=True, exist_ok=True)
-    score.dump_midi(str(path))
-    return True
+    return bool(score.tracks) and _save(score, path)

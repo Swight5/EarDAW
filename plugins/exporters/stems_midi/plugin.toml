@@ -1,0 +1,4 @@
+[plugin]
+id = "stems_midi"
+class = "StemsMidi"
+summary = "Every stem as WAV, every part as MIDI, and a manifest"

@@ -1,0 +1,4 @@
+[plugin]
+id = "agent_packet"
+class = "AgentPacket"
+summary = "What an agent sees, within a budget of tokens, as Markdown and JSON"

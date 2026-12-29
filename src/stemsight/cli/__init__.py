@@ -494,6 +494,34 @@ def mcp(
 
 
 @app.command()
+def demo(
+    output: Annotated[Path | None, typer.Option("--output", "-o", metavar="FOLDER", help="Folder to write to.  [default: the first folder in the settings, else ~/StemSight]", show_default=False)] = None,
+    quiet: Annotated[bool, typer.Option("--quiet", "-Q", help="Print nothing but errors.")] = False,
+) -> None:
+    """Make a project to try everything with: a song of 55 seconds that StemSight plays itself.
+
+    It has drums, bass, chords, a melody, sound effects, a voice, a sound that nothing explains, and one planted fault in the mix.
+    """
+    from stemsight.folders import allowed
+    from stemsight.views import clock, headline, track_table
+
+    with _explained():
+        if output:
+            output.mkdir(parents=True, exist_ok=True)
+        folders = allowed([output.expanduser().absolute()] if output else [], load().folders)
+        service = SceneService(folders=folders)
+        if not quiet:
+            service.subscribe(_Watch())
+        project = service.demo()
+    if quiet:
+        return
+    faults = "\n".join(f"{f.check}, bars {f.bar_start}-{f.bar_end}: {f.summary}" for f in (project.critique.findings if project.critique else []))
+    typer.echo(f"{headline(project.scene)}\n\n{track_table(project.scene)}\n\nThe planted fault, as the mix check sees it:\n{faults}\n")
+    command = "stemsight ui" + (f' --allow "{folders.home}"' if output else "")
+    typer.echo(f"Saved in {project.root} ({clock(project.scene.meta.duration_sec)})\nLook at it and listen to it with: {command}")
+
+
+@app.command()
 def ui(
     allow: Annotated[list[Path] | None, typer.Option(metavar="FOLDER", help="Show the projects in this folder. Can be repeated.  [default: folders in the settings, else ~/StemSight]", show_default=False)] = None,
     port: Annotated[int | None, typer.Option(min=0, max=65535, help="Port on this computer.  [default: 8420, or a free one if that is taken]", show_default=False)] = None,

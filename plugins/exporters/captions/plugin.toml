@@ -1,0 +1,4 @@
+[plugin]
+id = "captions"
+class = "Captions"
+summary = "Subtitles with the time of every word, as SRT and WebVTT"

@@ -109,7 +109,8 @@ def _join(spans: Sequence[Span], gap: float) -> list[Span]:
 
 def _trust(tracks: Sequence[Track]) -> float:
     """What rests on separated stems is only as good as the separation."""
-    return 0.7 if all(t.stem_method == "neural" for t in tracks) else 0.4
+    methods = {t.stem_method for t in tracks}
+    return 0.95 if methods <= {"exact"} else 0.7 if methods <= {"exact", "neural"} else 0.4
 
 
 def _caveat(tracks: Sequence[Track]) -> str:

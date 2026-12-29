@@ -106,7 +106,7 @@ They also have times and a confidence.
 |---|---|
 | `name`, `role` | The role is `drums`, `bass`, `chords_harmony`, `melody_lead`, `vocals`, `sfx_foley` or `residual`. Every scene has exactly one residual |
 | `stem_audio_path`, `midi_path` | Files inside the project, or `null` |
-| `stem_method` | `neural`, `dsp` (filters), `derived_mask` (cut out of another stem, so it sounds rougher), `residual`, or `pending` for a track without audio |
+| `stem_method` | `neural`, `dsp` (filters), `derived_mask` (cut out of another stem, so it sounds rougher), `exact` (never mixed, as in the demo), `residual`, or `pending` for a track without audio |
 | `classification` | Up to three tags for the whole track, such as "Electric guitar" |
 | `fx_profile` | Measurements of the track's sound |
 | `events` | Everything heard on this track, in order of time |
@@ -203,6 +203,7 @@ concerns one place.
 | Code | Meaning |
 |---|---|
 | `AUDIO_REPAIRED` | The file held broken samples, which were replaced with silence |
+| `DEMO` | This is the project of `stemsight demo`. Its events are what was played, not what was found by listening |
 | `SEPARATOR_UNAVAILABLE`, `SEPARATOR_OOM`, `SEPARATOR_FAILED`, `SEPARATOR_CONTRACT` | A separator could not run, ran out of memory, crashed, or returned unusable stems. The next one was tried |
 | `NO_SEPARATION` | No separator worked, so the whole recording is in the residual |
 | `SILENT_STEM` | A stem was almost silent and stays in the residual |

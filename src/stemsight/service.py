@@ -8,7 +8,7 @@ import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import replace
-from itertools import count
+from itertools import chain, count
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -248,6 +248,55 @@ class SceneService:
             events={t.name: len(t.events) for t in project.scene.tracks},
         )  # fmt: skip
         return project
+
+    def demo(self, folder: str | Path | None = None) -> ProjectReader:
+        """A project to try everything with, made by this program: FOLDER/demo.stemsight, and its sound as FOLDER/demo.wav.
+
+        Doing it again replaces the same demo. Anything else with these names stays, and the demo gets a number.
+        """
+        from stemsight.audit.critique import critique
+        from stemsight.demo import build
+        from stemsight.project import save_project
+        from stemsight.project.bundle import write_float_wav
+
+        home = Path(folder) if folder else self.folders.home if self.folders else Path.cwd()
+        self.publish("analysis_started", source="demo.wav", quality="fast")
+        try:
+            analysis = build(lambda stage, fraction: self.publish("analysis_progress", stage=stage, fraction=fraction))
+            self.publish("analysis_progress", stage="checking the mix", fraction=0)
+            report = critique(analysis.scene, analysis.mix, analysis.audio)
+            places = ((home / f"{name}.stemsight", home / f"{name}.wav") for name in chain(["demo"], (f"demo-{n}" for n in count(2))))
+            target, sound = next((t, s) for t, s in places if self._is_demo(t, analysis.scene.project_id) and self._same_sound(s, analysis.mix))
+            target, sound = self._project(target, True, "demo.wav"), self._new(sound)
+            self.publish("analysis_progress", stage="saving", fraction=0)
+            project = save_project(analysis, target, True, report)
+            write_float_wav(sound, analysis.mix, analysis.sample_rate)
+        except BaseException as e:
+            self.publish("analysis_failed", source="demo.wav", error=f"{type_name(e)}: {e}")
+            raise
+        s = project.scene
+        self.publish(
+            "analysis_finished", project_id=s.project_id, path=str(project.root), revision_id=1, duration_sec=round(s.meta.duration_sec, 3), bpm=s.meta.bpm, key="E minor",
+            residual_pct=s.residual_audit.residual_pct, event_coverage_pct=s.residual_audit.event_coverage_pct, events={t.name: len(t.events) for t in s.tracks},
+        )  # fmt: skip
+        return project
+
+    @staticmethod
+    def _is_demo(target: Path, project_id: str) -> bool:
+        """Whether there is nothing, or this very demo."""
+        try:
+            return not target.exists() or ProjectReader(target).scene.project_id == project_id
+        except (BundleError, OSError):
+            return False
+
+    @staticmethod
+    def _same_sound(path: Path, mix: np.ndarray) -> bool:
+        from stemsight.project.bundle import read_float_wav
+
+        try:
+            return not path.exists() or bool((read_float_wav(path)[0] == mix).all())
+        except (BundleError, OSError, ValueError, AttributeError):
+            return False
 
     # -- live ----------------------------------------------------------------------------------------
 

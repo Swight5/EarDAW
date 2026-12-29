@@ -794,6 +794,7 @@
       "neural",
       "dsp",
       "derived_mask",
+      "exact",
       "residual"
      ]
     },

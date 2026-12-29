@@ -14,7 +14,7 @@ Velocity = Annotated[int, Field(ge=1, le=127)]
 PitchClass = Literal["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 PITCH_CLASSES: tuple[PitchClass, ...] = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
 Role = Literal["drums", "bass", "chords_harmony", "melody_lead", "vocals", "sfx_foley", "residual"]
-StemMethod = Literal["pending", "neural", "dsp", "derived_mask", "residual"]
+StemMethod = Literal["pending", "neural", "dsp", "derived_mask", "exact", "residual"]
 Status = Literal["draft", "refining", "locked"]
 Severity = Literal["info", "warning", "error"]
 ChordQuality = Literal["maj", "min", "7", "maj7", "min7", "sus2", "sus4", "dim", "aug", "none"]
