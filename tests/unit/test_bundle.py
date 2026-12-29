@@ -180,3 +180,19 @@ def test_a_file_nested_beyond_reason_is_damaged_and_not_a_crash(tmp_path):
     (tmp_path / "a" / "scene.json").write_text("[" * 200_000)
     with pytest.raises(BundleError, match="damaged"):
         ProjectReader(tmp_path / "a").scene  # noqa: B018
+
+
+@pytest.mark.parametrize("span", [(0, 88200), (1000, 1001), (88000, 99999), (90000, 99999), (5, 5)])
+def test_a_part_of_a_track_is_the_same_as_that_part_of_the_whole(tmp_path, span):
+    write(tmp_path / "a")
+    r = ProjectReader(tmp_path / "a")
+    np.testing.assert_array_equal(r.part("drums", *span), r.audio("drums").samples[:, slice(*span)])
+    np.testing.assert_array_equal(r.part(None, *span), X[:, slice(*span)])
+
+
+def test_a_part_of_a_file_that_was_cut_off_is_damaged_too(tmp_path):
+    write(tmp_path / "a")
+    f = tmp_path / "a" / "stems" / "drums.wav"
+    f.write_bytes(f.read_bytes()[:-8000])
+    with pytest.raises(BundleError, match="drums.wav"):
+        ProjectReader(tmp_path / "a").part("drums", 0, 10)

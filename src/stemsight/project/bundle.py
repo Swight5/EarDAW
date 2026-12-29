@@ -75,13 +75,19 @@ def write_float_wav(path: Path, samples: np.ndarray, sample_rate: int) -> None:
     wavfile.write(path, sample_rate, np.ascontiguousarray(samples.T, dtype="<f4"))
 
 
-def read_float_wav(path: Path) -> tuple[np.ndarray, int]:
+def _open_float_wav(path: Path) -> tuple[np.ndarray, int]:
+    """(frames, channels), read from the disk only where it is looked at."""
     from scipy.io import wavfile
 
-    sr, x = wavfile.read(path)
+    sr, x = wavfile.read(path, mmap=path.stat().st_size > 4096)  # an empty file cannot be mapped
     if x.dtype != np.float32:
         raise BundleError(f"{path.name} is not 32-bit float")
-    return np.ascontiguousarray(np.atleast_2d(x.T)), int(sr)
+    return x.reshape(len(x), -1), int(sr)
+
+
+def read_float_wav(path: Path) -> tuple[np.ndarray, int]:
+    x, sr = _open_float_wav(path)
+    return np.array(x.T, np.float32, order="C"), sr
 
 
 def check_target(target: Path, overwrite: bool) -> None:
@@ -193,37 +199,57 @@ class ProjectReader:
             raise BundleError(f"{rel} is missing from the project")
         return p
 
-    def _read(self, rel: str, held: int | None = None) -> AudioBuffer:
-        """`held` is how many samples a file must have at least while the project is still being recorded."""
+    def _open(self, rel: str, held: int | None = None) -> tuple[np.ndarray, int]:
+        """(frames, channels) of a file, and how many of the frames count. The rest of the project has no sound yet.
+
+        `held` is how many samples a file must have at least while the project is still being recorded.
+        """
         path, meta = self.file(rel), self.scene.meta
         with _reading(path), warnings.catch_warnings():
             warnings.simplefilter("ignore")  # the length is checked right here
-            x, sr = read_float_wav(path)
-            if held is not None and x.shape[1] >= held:
-                x = x[:, :held]
-                x = np.pad(x, ((0, 0), (0, meta.duration_samples - held)))
-            if (x.shape[1], sr) != (meta.duration_samples, meta.sample_rate):
-                raise ValueError(f"it holds {x.shape[1]} samples at {sr} Hz, and the project {meta.duration_samples} at {meta.sample_rate} Hz")
-        return AudioBuffer(x, sr)
+            x, sr = _open_float_wav(path)
+            good = len(x) == meta.duration_samples if held is None else len(x) >= held
+            if not good or sr != meta.sample_rate:
+                raise ValueError(f"it holds {len(x)} samples at {sr} Hz, and the project {meta.duration_samples} at {meta.sample_rate} Hz")
+        return x, len(x) if held is None else held
+
+    def _read(self, rel: str, first: int, last: int, held: int | None = None) -> np.ndarray:
+        x, there = self._open(rel, held)
+        out = np.zeros((x.shape[1], max(0, last - first)), np.float32)
+        end = min(last, there)
+        if end > first:
+            out[:, : end - first] = x[first:end].T
+        return out
 
     @property
     def is_live(self) -> bool:
         """Still being recorded, or cut off while it was. Files may then be longer or shorter than the scene says."""
         return self.scene.meta.refinement_status != "locked"
 
+    def part(self, track_name: str | None, first: int, last: int) -> np.ndarray:
+        """Samples `first` up to `last` of a track, or of the original for None, as (channels, frames)."""
+        meta, live = self.scene.meta, self.is_live
+        first, last = max(0, first), min(last, meta.duration_samples)
+        whole = meta.duration_samples if live else None
+        if track_name is None:
+            return self._read(meta.original_audio_path, first, last, whole)
+        track, locked = self.scene.track(track_name), meta.locked_until_sample
+        rest = live and track.role == "residual"  # whatever is not separated yet belongs to the residual
+        if track.stem_audio_path is None:
+            if rest:
+                return self._read(meta.original_audio_path, first, last, whole)
+            raise BundleError(f"track {track_name!r} has no audio yet")
+        out = self._read(track.stem_audio_path, first, last, locked if live else None)
+        if rest and last > locked:
+            a = max(first, locked)
+            out[:, a - first :] = self._read(meta.original_audio_path, a, last, whole)
+        return out
+
     def original(self) -> AudioBuffer:
-        return self._read(self.scene.meta.original_audio_path, self.scene.meta.duration_samples if self.is_live else None)
+        return AudioBuffer(self.part(None, 0, self.scene.meta.duration_samples), self.scene.meta.sample_rate)
 
     def audio(self, track_name: str) -> AudioBuffer:
-        track, locked = self.scene.track(track_name), self.scene.meta.locked_until_sample
-        if self.is_live and track.role == "residual" and not track.stem_audio_path:
-            return self.original()
-        if track.stem_audio_path is None:
-            raise BundleError(f"track {track_name!r} has no audio yet")
-        out = self._read(track.stem_audio_path, locked if self.is_live else None)
-        if self.is_live and track.role == "residual":  # whatever is not separated yet belongs to the residual
-            out.samples[:, locked:] = self.original().samples[:, locked:]
-        return out
+        return AudioBuffer(self.part(track_name, 0, self.scene.meta.duration_samples), self.scene.meta.sample_rate)
 
     def verify(self) -> list[str]:
         """What is wrong with the files, or an empty list."""

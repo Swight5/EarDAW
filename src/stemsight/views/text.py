@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 from collections.abc import Collection, Sequence
+from dataclasses import dataclass
 from itertools import groupby
 
 from stemsight.dsp.grid import BeatGrid, grid_of
@@ -23,6 +24,8 @@ from stemsight.schema import (
     UnclassifiedEvent,
 )
 
+from .untrusted import plain
+
 DRUMS = ("kick", "snare", "hihat", "tom", "cymbal", "other")
 LABELS = {"chords_harmony": "notes", "melody_lead": "lead", "vocals": "voice"}
 CLOCK_CELL = 4.0  # seconds per line when there are no bars
@@ -35,7 +38,7 @@ def clock(sec: float, digits: int = 1) -> str:
     return f"{int(sec // 60)}:{sec % 60:0{digits + 3 if digits else 2}.{digits}f}"
 
 
-def _pitch(midi: int) -> str:
+def pitch_name(midi: int) -> str:
     return f"{PITCH_CLASSES[midi % 12]}{midi // 12 - 1}"
 
 
@@ -79,7 +82,16 @@ class _Cells:
 
     def step(self, e: Event) -> int:
         assert self.grid
-        return min(self.steps - 1, round(((e.position or self.grid.position(e.start_sample)).beat - 1) * 4))
+        return self._step((e.position or self.grid.position(e.start_sample)).beat)
+
+    def _step(self, beat: float) -> int:
+        return min(self.steps - 1, round((beat - 1) * 4))
+
+    def when_sample(self, sample: int) -> str:
+        assert self.grid
+        p = self.grid.position(sample)
+        beat, sixteenth = divmod(self._step(p.beat), 4)
+        return f"{p.bar}.{beat + 1}.{sixteenth}"
 
     def when(self, e: Event) -> str:
         if self.grid is None:
@@ -90,17 +102,21 @@ class _Cells:
 
 def _chords(events: Sequence[Event], cells: _Cells, shown: Sequence[int]) -> dict[int, str]:
     """The chord sounding at the start of each cell, then the changes within it as "G@3" (on beat three)."""
-    chords = [e for e in events if isinstance(e, ChordEvent)]
+    inside: dict[int, list[ChordEvent]] = defaultdict(list)
+    held: dict[int, ChordEvent] = {}  # chords from an earlier cell that still sound
+    for c in events:
+        if isinstance(c, ChordEvent):
+            first = cells.of(c)
+            inside[first].append(c)
+            held.update(dict.fromkeys(range(first + 1, cells.of_sample(max(0, c.end_sample - 1)) + 1), c))
     out = {}
     for cell in shown:
-        names = []
-        before = [c for c in chords if cells.of(c) < cell and cells.of_sample(max(0, c.end_sample - 1)) >= cell]
-        inside = [c for c in chords if cells.of(c) == cell]
-        if before and not (inside and cells.grid and cells.step(inside[0]) == 0):
-            names.append(before[-1].symbol)
-        for c in inside:
+        names, new = [], inside.get(cell, [])
+        if cell in held and not (new and cells.grid and cells.step(new[0]) == 0):
+            names.append(plain(held[cell].symbol, 12))
+        for c in new:
             late = cells.grid is not None and cells.step(c) > 0
-            names.append(f"{c.symbol}@{cells.step(c) // 4 + 1}" if late else c.symbol)
+            names.append(plain(c.symbol, 12) + (f"@{cells.step(c) // 4 + 1}" if late else ""))
         out[cell] = " ".join(names)
     return out
 
@@ -120,17 +136,17 @@ def _drum_rows(events: Sequence[Event], cells: _Cells) -> list[tuple[str, str]]:
     return rows
 
 
-def _sounds(events: Sequence[tuple[str, Event]], cells: _Cells, width: int) -> list[str]:
-    """One line for every sound with a name, then one line for all that have none."""
+def _sounds(events: Sequence[tuple[str, Event]], cells: _Cells, width: int) -> tuple[list[str], list[str]]:
+    """One line for every sound with a name, and one line for all that have none."""
     out, unknown = [], []
     for track, e in sorted(events, key=lambda x: x[1].start_sample):
         if isinstance(e, SfxEvent):
             length = f" for {e.end_sec - e.start_sec:.1f} s" if e.end_sec - e.start_sec > LONG else ""
-            out.append(f"{'SFX':<{width}} | {cells.when(e)} {e.tags[0].label} {e.confidence:.2f}{length}")
+            out.append(f"{'SFX':<{width}} | {cells.when(e)} {plain(e.tags[0].label, 60)} {e.confidence:.2f}{length}")
         elif isinstance(e, UnclassifiedEvent):
-            like = f" ({e.nearest_tags[0].label}?)" if e.nearest_tags else ""
+            like = f" ({plain(e.nearest_tags[0].label, 60)}?)" if e.nearest_tags else ""
             unknown.append(f"{cells.when(e)} {track} {e.end_sec - e.start_sec:.2f} s {e.level_dbfs:.0f} dBFS{like}")
-    return [*out, f"{'???':<{width}} | unexplained: {'; '.join(unknown)}"] if unknown else out
+    return out, [f"{'???':<{width}} | unexplained: {'; '.join(unknown)}"] if unknown else []
 
 
 def _part(s: Section, first_bar: int | None) -> str:
@@ -138,12 +154,17 @@ def _part(s: Section, first_bar: int | None) -> str:
     return f"PART {s.group} | {'' if s.label == 'unknown' else s.label + ', '}{where}"
 
 
-def compact(scene: Scene, bars: tuple[int, int] | None = None, tracks: Collection[str] | None = None) -> str:
-    """One block per bar: chord, drum pattern, bass and lead notes, words, then any other sounds.
+@dataclass
+class Bar:
+    """What the compact view says about one bar, or about four seconds where there are no bars."""
 
-    Sixteenth steps run from left to right, "4.1.2" is bar 4, beat 1, two sixteenths later, and "G@3" is a chord
-    that enters on beat 3.
-    """
+    number: int
+    lines: list[str]
+    named: list[str]  # other sounds that have a name
+    unexplained: list[str]
+
+
+def bars_of(scene: Scene, bars: tuple[int, int] | None = None, tracks: Collection[str] | None = None) -> list[Bar]:
     from .select import bar_span
 
     if bars:
@@ -160,13 +181,12 @@ def compact(scene: Scene, bars: tuple[int, int] | None = None, tracks: Collectio
                     words[cells.of_sample(w.start_sample)][t.name].append(w.text)
                 if not e.words:
                     words[cells.of(e)][t.name].append(e.text)
+    if not by_cell:
+        return []
     numbers = {*by_cell, *words, *(cells.grid.bar_numbers.tolist() if cells.grid else ())}
     shown = sorted(c for c in numbers if bars is None or bars[0] <= c <= bars[1])
-    lines = [headline(scene)]
-    if not by_cell:
-        return "\n".join([*lines, "nothing was heard"])
-    if any(words[c] for c in shown):
-        lines.append(UNTRUSTED)
+    if not shown:
+        return []
 
     chords = _chords([e for t in shown_tracks for e in t.events], cells, shown)
     width = max(len(cells.name(c)) for c in shown)
@@ -176,8 +196,9 @@ def compact(scene: Scene, bars: tuple[int, int] | None = None, tracks: Collectio
     label_width = max([6, *(len(label) + 1 for label in labels)])
     parts = sorted(scene.timeline_sections, key=lambda s: s.start_sample)
     printed: tuple[int, list[tuple[str, str]]] | None = None
+    out = []
     for cell in shown:
-        first = cell == shown[0]
+        first, lines = cell == shown[0], []
         for s in parts:
             opens = s.bar_start if cells.grid and s.bar_start is not None else cells.of_sample(s.start_sample)
             closes = s.bar_end if cells.grid and s.bar_end is not None else cells.of_sample(max(0, s.end_sample - 1))
@@ -193,14 +214,29 @@ def compact(scene: Scene, bars: tuple[int, int] | None = None, tracks: Collectio
             label = LABELS.get(t.name, t.name)
             notes = sorted((e for u, e in here if u is t and isinstance(e, NoteEvent)), key=lambda e: e.start_sample)
             if words[cell][t.name]:
-                rows.append((label, '"' + " ".join(words[cell][t.name]) + '"'))
+                rows.append((label, '"' + plain(" ".join(words[cell][t.name]), 1000) + '"'))
             elif notes and not (t.role == "chords_harmony" and chords[cell]):
-                rows.append((label, _counted([_pitch(e.midi_pitch) for e in notes])))
+                rows.append((label, _counted([pitch_name(e.midi_pitch) for e in notes])))
         for i, (label, text) in enumerate(rows or [("", "-" if not chords[cell] else "")]):
             left = f"{cells.name(cell):<{width}} | {chords[cell]:<{chord_width}}" if i == 0 else " " * (width + 3 + chord_width)
             lines.append((left + (f"{label:<{label_width}}{text}" if label else text)).rstrip())
-        lines += _sounds([(t.name, e) for t, e in here], cells, width)
-    return "\n".join(lines)
+        out.append(Bar(cell, lines, *_sounds([(t.name, e) for t, e in here], cells, width)))
+    return out
+
+
+def compact(scene: Scene, bars: tuple[int, int] | None = None, tracks: Collection[str] | None = None) -> str:
+    """One block per bar: chord, drum pattern, bass and lead notes, words, then any other sounds.
+
+    Sixteenth steps run from left to right, "4.1.2" is bar 4, beat 1, two sixteenths later, and "G@3" is a chord
+    that enters on beat 3.
+    """
+    shown = bars_of(scene, bars, tracks)
+    lines = [headline(scene)]
+    if not shown:
+        return "\n".join([*lines, "nothing was heard"])
+    if any('"' in line for b in shown for line in b.lines):
+        lines.append(UNTRUSTED)
+    return "\n".join(lines + [line for b in shown for line in (*b.lines, *b.named, *b.unexplained)])
 
 
 FOUND = {"drum_hit": ("hit", "hits"), "chord": ("chord", "chords"), "note": ("note", "notes"), "sfx": ("sound", "sounds"), "unclassified": ("unexplained sound", "unexplained sounds")}
@@ -246,12 +282,12 @@ def critique_text(report: CritiqueReport) -> str:
         worst = max(found, key=lambda f: (f.severity == "error", f.severity == "warning", abs(f.measured - f.threshold)))
         others = [f for f in sorted(found, key=lambda f: f.start_sec) if f is not worst]
         lines.append(f"{worst.severity.upper():<8} {check.replace('_', ' ')}, {_place(worst)}")
-        lines.append(f"{'':<8} {worst.summary}.")
+        lines.append(f"{'':<8} {plain(worst.summary, 300)}.")
         if others:
             places = ", ".join(clock(f.start_sec) for f in others)
             lines.append(f"{'':<8} The same in {len(others)} other place{'s' * (len(others) != 1)}: {places}")
         if worst.suggestion:
-            lines.append(f"{'':<8} {worst.suggestion}")
+            lines.append(f"{'':<8} {plain(worst.suggestion, 300)}")
     if report.skipped_checks:
-        lines.append("Not checked: " + "; ".join(f"{s.check.replace('_', ' ')} ({s.reason})" for s in report.skipped_checks))
+        lines.append("Not checked: " + "; ".join(f"{s.check.replace('_', ' ')} ({plain(s.reason)})" for s in report.skipped_checks))
     return "\n".join(lines)

@@ -11,7 +11,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from stemsight.folders import Folders
+from stemsight.folders import RENDERS, Folders
 from stemsight.models.weights import Weight, default_cache
 from stemsight.plugins import (
     ConnectorPlugin,
@@ -32,6 +32,7 @@ if TYPE_CHECKING:
     from stemsight.engine.offline import Options
     from stemsight.live.session import LiveOptions, LiveSession, Source
     from stemsight.project.library import ProjectEntry
+    from stemsight.render import Render
 
 Message = dict[str, Any]
 Listener = Callable[[Message], None]
@@ -277,6 +278,25 @@ class SceneService:
             stems = {t.name: project.audio(t.name).samples for t in project.scene.tracks if t.stem_audio_path}
             report = critique(project.scene, project.original().samples, stems, checks, limits)
         return narrow(report, checks, bar_start, bar_end, min_severity)
+
+    def reassemble(
+        self,
+        project: ProjectReader,
+        solo: Sequence[str] | None = None,
+        mute: Sequence[str] | None = None,
+        bars: tuple[int, int] | None = None,
+        seconds: tuple[float, float] | None = None,
+        output: str | Path | None = None,
+    ) -> Render:
+        """Mix some or all tracks into a new WAV file, checked against the original. By default in the project's renders folder."""
+        from stemsight import render
+
+        self._existing(project.root)
+        if output is not None and Path(output).suffix.lower() != ".wav":
+            raise ValueError("the output must be a .wav file")
+        target = self._new(output) if output is not None else None
+        self._new(project.root / RENDERS / "x.wav")  # that folder may be a link by now
+        return render.write(project, render.plan(project, solo, mute, bars, seconds), target)
 
     def export(self, project: ProjectReader, exporter: str, dest: str | Path, config: Mapping[str, object] | None = None) -> list[Path]:
         """Write the project in another format and return the files."""
