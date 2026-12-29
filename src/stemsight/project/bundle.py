@@ -193,23 +193,37 @@ class ProjectReader:
             raise BundleError(f"{rel} is missing from the project")
         return p
 
-    def _read(self, rel: str) -> AudioBuffer:
+    def _read(self, rel: str, held: int | None = None) -> AudioBuffer:
+        """`held` is how many samples a file must have at least while the project is still being recorded."""
         path, meta = self.file(rel), self.scene.meta
         with _reading(path), warnings.catch_warnings():
             warnings.simplefilter("ignore")  # the length is checked right here
             x, sr = read_float_wav(path)
+            if held is not None and x.shape[1] >= held:
+                x = x[:, :held]
+                x = np.pad(x, ((0, 0), (0, meta.duration_samples - held)))
             if (x.shape[1], sr) != (meta.duration_samples, meta.sample_rate):
                 raise ValueError(f"it holds {x.shape[1]} samples at {sr} Hz, and the project {meta.duration_samples} at {meta.sample_rate} Hz")
         return AudioBuffer(x, sr)
 
+    @property
+    def is_live(self) -> bool:
+        """Still being recorded, or cut off while it was. Files may then be longer or shorter than the scene says."""
+        return self.scene.meta.refinement_status != "locked"
+
     def original(self) -> AudioBuffer:
-        return self._read(self.scene.meta.original_audio_path)
+        return self._read(self.scene.meta.original_audio_path, self.scene.meta.duration_samples if self.is_live else None)
 
     def audio(self, track_name: str) -> AudioBuffer:
-        rel = self.scene.track(track_name).stem_audio_path
-        if rel is None:
+        track, locked = self.scene.track(track_name), self.scene.meta.locked_until_sample
+        if self.is_live and track.role == "residual" and not track.stem_audio_path:
+            return self.original()
+        if track.stem_audio_path is None:
             raise BundleError(f"track {track_name!r} has no audio yet")
-        return self._read(rel)
+        out = self._read(track.stem_audio_path, locked if self.is_live else None)
+        if self.is_live and track.role == "residual":  # whatever is not separated yet belongs to the residual
+            out.samples[:, locked:] = self.original().samples[:, locked:]
+        return out
 
     def verify(self) -> list[str]:
         """What is wrong with the files, or an empty list."""
@@ -224,7 +238,8 @@ class ProjectReader:
             problems.append("the original audio changed since analysis")
         mix = self.original()
         parts = {t.name: self.audio(t.name).samples for t in self.scene.tracks if t.stem_audio_path}
-        residual = parts.pop(next(t.name for t in self.scene.tracks if t.role == "residual"))
+        name = next(t.name for t in self.scene.tracks if t.role == "residual")
+        residual = parts.pop(name) if name in parts else self.audio(name).samples
         test = null_test(mix.samples, parts, residual)
         if not test.passed:
             problems.append(f"null test failed: peak error {test.peak_error:.3g}, allowed {test.tolerance:.3g}")

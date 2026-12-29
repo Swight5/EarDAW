@@ -195,6 +195,14 @@ def hear_speech(audio: AudioBuffer, plugins: Sequence[type[TranscriberPlugin]], 
     return out
 
 
+def retell(e: SpeechEvent, x: np.ndarray, sr: int) -> SpeechEvent:
+    """The same sentence after words were added or taken away, with its delivery measured again. `x` is its mono audio."""
+    spans = [((w.start_sample - e.start_sample) / sr, (w.end_sample - e.start_sample) / sr) for w in e.words]
+    mode, sure = voice_mode(x, sr)
+    words = [w.model_copy(update={"emphasis": m}) for w, m in zip(e.words, emphasis(x, sr, spans), strict=True)]
+    return e.model_copy(update={"words": words, "voice_mode": mode, "voice_mode_confidence": sure, "prosody": measure_prosody(x, sr, spans)})
+
+
 Placed = tuple[WordSpan, float, float]
 
 
