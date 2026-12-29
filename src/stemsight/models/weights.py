@@ -33,7 +33,7 @@ _BASE = f"{_HF}/Systran/faster-whisper-base/resolve/ebe41f70d5b6dfa9166e2c581c45
 _TURBO = f"{_HF}/dropbox-dash/faster-whisper-large-v3-turbo/resolve/0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf"
 _TURBO_MLX = f"{_HF}/mlx-community/whisper-large-v3-turbo/resolve/a4aaeec0636e6fef84abdcbe3544cb2bf7e9f6fb"
 _MOONSHINE = f"{_HF}/csukuangfj2/sherpa-onnx-moonshine-tiny-en-quantized-2026-02-27/resolve/d1e6c30921780b8508d04b492dfb3ce8a51605d4"
-_MOON = "Moonshine by Useful Sensors, MIT for the English models. ONNX conversion by the k2-fsa project."
+_MOON = "Moonshine by Useful Sensors. The English models are MIT. ONNX conversion by the k2-fsa project."
 _WHISPER = "OpenAI Whisper, MIT. This CTranslate2 conversion is also marked MIT."
 _WHISPER_MLX = "OpenAI Whisper, MIT. The MLX conversion's own page states no license."
 

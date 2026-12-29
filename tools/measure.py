@@ -1,6 +1,6 @@
 """Measures how accurate and how fast StemSight is. The tables in docs/MEASUREMENTS.md come from here.
 
-    uv run python tools/measure.py PART...        parts: beats drums rooms songs planted speech real
+    uv run python tools/measure.py PART...        parts: beats drums rooms songs planted speech passes live real
 
 All parts but `real` use sound that is made here, so the right answer is known. `real` downloads three Creative Commons
 songs, 5 MB in all, through librosa. Parts that use `deep` need its models: run `stemsight analyze` with `--quality deep` once.
@@ -16,7 +16,9 @@ import time
 import warnings
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
+from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
@@ -200,6 +202,86 @@ def speech() -> None:
     table(*rows)
 
 
+def _talking_song(repeats: int) -> tuple[Any, np.ndarray]:
+    """A song with nine spoken words over it."""
+    from tests.synth.speech import speech_at
+
+    s = song(120, sfx_at=9.3, repeats=repeats)
+    voice = speech_at("good morning everyone please listen carefully thank you friends", [2, 2.7, 3.4, 14, 14.7, 15.4, 26, 26.7, 27.4], s.audio.shape[1] / SR + 1, 0.35)
+    return s, (0.6 * s.audio + voice[: s.audio.shape[1]]).astype(np.float32)
+
+
+def _spread(values: list[float], digits: int = 2) -> tuple[str, str, str]:
+    return tuple(f"{v:.{digits}f}" for v in (np.median(values), np.percentile(values, 95), max(values)))  # type: ignore[return-value]
+
+
+def passes() -> None:
+    """How long one window of live listening takes, after every model has been opened and used once. Needs macOS for its voice."""
+    from stemsight.engine.offline import Options
+    from stemsight.live.draft import Drafter
+    from stemsight.live.refine import Refiner
+    from stemsight.plugins.registry import discover
+
+    registry = discover(entry_points=False, user_dir=None)
+    _, x = _talking_song(5)
+    rows: list[tuple[object, ...]] = [("Pass", "Window", "Runs", "Median, s", "95%, s", "Longest, s")]
+    drafter, took = Drafter(SR, registry), []
+    for k in range(41):
+        begin = time.perf_counter()
+        drafter.step(lambda a, b: x[:, a:b], 2 * SR + k * SR // 2)
+        took.append(time.perf_counter() - begin)
+    rows.append(("A", "2 s", 40, *_spread(took[1:], 3)))
+    for quality in MODES:
+        refiner, took = Refiner(Options(quality=quality), registry), []  # type: ignore[arg-type]
+        refiner.warm_up(SR, x.shape[0])
+        for a in [k * 4 * SR for k in range(6)]:
+            begin = time.perf_counter()
+            refiner(x[:, a : a + 12 * SR], SR, a, (a, a + 6 * SR), False)
+            took.append(time.perf_counter() - begin)
+        refiner.close()
+        rows.append((f"B, {quality}, with words", "12 s", len(took), *_spread(took)))
+    table(*rows)
+
+
+def live() -> None:
+    """A song of 40 s played into the live path in real time, next to the same song analyzed as a file. Needs macOS for its voice."""
+    import json
+
+    from stemsight.engine.offline import Options
+    from stemsight.live.session import LiveSession
+    from stemsight.live.simulate import Simulated
+    from stemsight.plugins.registry import discover
+
+    s, x = _talking_song(5)
+    speed: list[tuple[object, ...]] = [("Mode", "Drafts after", "Live words after", "One window of Pass B", "Furthest behind", "Done after the end", "Lost", "Null test")]
+    good: list[tuple[object, ...]] = [("Mode", "Heard", "Kick F1", "Snare F1", "Hi-hat F1", "Chords right", "Word errors")]
+
+    def score(mode: str, how: str, scene: Any) -> tuple[object, ...]:
+        events = [e for t in scene.tracks for e in t.events]
+        hits = [(e.start_sec, e.drum) for e in events if e.type == "drum_hit"]
+        chords = [e for e in events if e.type == "chord"]
+        t = np.arange(0.05, s.chords[-1][1] - 0.05, 0.05)
+        right = [next((n for c, d, n in s.chords if c <= u < d), "") == next((c.symbol for c in chords if c.start_sec <= u < c.end_sec), "N") for u in t]
+        wrong, words = _word_errors("good morning everyone please listen carefully thank you friends", " ".join(e.text for e in events if e.type == "speech"))
+        return (mode, how, *(f"{f1([h for h in hits if h[1] == d], [h for h in s.drums if h[1] == d]):.2f}" for d in ("kick", "snare", "hihat")), f"{np.mean(right):.0%}", f"{wrong} of {words}")
+
+    for quality in MODES:
+        with tempfile.TemporaryDirectory() as folder:
+            source = Simulated(x, SR, kind="microphone")
+            session = LiveSession(source, Path(folder) / "live.stemsight", Options(quality=quality), registry=discover(entry_points=False, user_dir=None), entry_point="measure")  # type: ignore[arg-type]
+            project = session.run()
+            log = [json.loads(line) for line in (project.root / "log.jsonl").read_text("utf-8").splitlines()]
+            facts, windows = log[-1], [d for d in log if d["event"] == "window_refined"]
+            begun = next(d["time"] for d in log if d["event"] == "session_started")
+            total = (datetime.fromisoformat(facts["time"]) - datetime.fromisoformat(begun)).total_seconds()
+            both = [f"{d['p50']:.1f} s, 95% within {d['p95']:.1f} s" if d else "" for d in (facts["draft_latency_sec"], facts["word_latency_sec"], facts["window_sec"])]
+            speed.append((quality, *both, f"{max(d['behind_sec'] for d in windows):.1f} s", f"{total - facts['duration_sec']:.1f} s", f"{facts['lost_sec']:g} s", "passed" if project.scene.residual_audit.null_test.passed else "**failed**"))
+            good += [score(quality, "live", project.scene), score(quality, "as a file", _analyze(x, quality, speech=True).scene)]
+    table(*speed)
+    print()
+    table(*good)
+
+
 def real() -> None:
     """Whole songs, from the file to the saved project. There is no right answer to compare with, only the accounting."""
     import librosa
@@ -229,7 +311,7 @@ def real() -> None:
     table(*rows)
 
 
-PARTS = {f.__name__: f for f in (beats, drums, rooms, songs, planted, speech, real)}
+PARTS = {f.__name__: f for f in (beats, drums, rooms, songs, planted, speech, passes, live, real)}
 
 if __name__ == "__main__":
     warnings.simplefilter("ignore")

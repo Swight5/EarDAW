@@ -83,7 +83,7 @@ print(leftover.shape, project.verify())
 | `integrated_lufs`, `true_peak_dbtp`, `noise_floor_dbfs` | Loudness, highest peak between samples, and the level of the quietest moments |
 | `capture_source` | `kind` (`file` or `microphone`), `name` and `codec` |
 | `created_at` | When it was analyzed, in UTC |
-| `revision_id`, `refinement_status`, `locked_until_sample` | Which revision this is, whether it is `draft`, `refining` or `locked`, and how much is final. A file analysis is always revision 1 and locked |
+| `revision_id`, `refinement_status`, `locked_until_sample` | Which revision this is, whether it is `draft`, `refining` or `locked`, and how much is final. A file analysis is always revision 1 and locked. [Live projects](#projects-that-are-still-growing) count up |
 
 ### beat_grid
 
@@ -134,7 +134,7 @@ All events share these fields:
 | `id` | Depends only on what the event is and when, so the same analysis gives the same IDs |
 | `type` | `note`, `chord`, `drum_hit`, `sfx`, `speech` or `unclassified` |
 | `position` | `bar`, `beat` (in steps of a quarter beat) and `grid_offset_ms`, the real time minus the grid time. `null` without a beat grid |
-| `status`, `source_pass`, `supersedes` | For live analysis (Phase 2): `draft`, `refined` or `locked`; pass `A` (quick) or `B` (deep); IDs of events this one replaced |
+| `status`, `source_pass`, `supersedes` | For live listening: `draft`, `refined` or `locked`; pass `A` (quick) or `B` (deep); IDs of events this one replaced |
 | `source` | What found it: a method such as `basic_pitch`, `chord_viterbi` or `drum_bands`, an audit, or a plugin ID |
 
 They also have times and a confidence. Each type adds its own:
@@ -157,6 +157,7 @@ A `speech` event is one phrase, spoken or sung:
 |---|---|
 | `text`, `language` | What was said, and the language as a code such as `en` |
 | `is_final` | `false` only for live drafts |
+| `content_trust` | Always `untrusted`, so that no program has to remember it |
 | `voice_mode`, `voice_mode_confidence` | `spoken`, `sung`, `mixed` or `unknown` |
 | `speaker_id` | Always `null` until a plugin can tell speakers apart |
 | `transcribed_from` | `vocals_stem`, or `mix` if there was no vocal stem |
@@ -214,6 +215,19 @@ concerns one place.
 | `WORDS_DROPPED` | The recognizer reported words where no voice was heard. They were left out |
 | `PLUGIN_CLOSE_FAILED` | A plugin failed while cleaning up. The results are not affected |
 
+These appear only in live recordings:
+
+| Code | Meaning |
+|---|---|
+| `AUDIO_LOST` | The sound device or the computer dropped some sound. The samples say where, and silence stands in for it |
+| `DISK_FULL` | The disk took no more, so the recording stopped |
+| `MICROPHONE_SILENT` | The first seconds were digital silence. On a Mac, that usually means the terminal may not use the microphone |
+| `WINDOW_FAILED` | Pass B could not analyze a stretch. Its sound is in the residual, and one event reports it |
+| `NOT_MEASURED` | A measurement over the whole recording failed and was left out |
+| `NO_LIVE_WORDS`, `LIVE_WORDS_FAILED` | No quick transcript. Words come from Pass B alone |
+| `NO_WAKE_PHRASE` | The wake phrase cannot be heard, so voice commands need the Enter key |
+| `MARKED` | The user said "mark this" here |
+
 ### Rules beyond the JSON Schema
 
 Every scene is also checked for these before it is written: no event ends before it starts, seconds match samples, IDs and track names are
@@ -247,4 +261,37 @@ One line per revision, with `from_revision`, `to_revision`, `created_at`, `refin
 | `before`, `after` | Its old and new content, or `null` |
 | `reason` | Why |
 
-A file analysis has a single line, which adds each track and then locks the project. Live recording (Phase 2) adds one line per update.
+A file analysis has a single line, which adds each track and then locks the project. A live recording adds one line per update, and playing
+all lines from the first to the last gives exactly the events in `scene.json`:
+
+```python
+from stemsight.project import ProjectReader
+from stemsight.project.revisions import replay
+
+project = ProjectReader("recording.stemsight")
+events = replay(project.revisions())
+```
+
+## Projects that are still growing
+
+`stemsight listen` writes a project that can be opened at any moment while it records. Until `refinement_status` is `locked`:
+
+- `locked_until_sample` tells how much is final. Up to there, the stems are complete and the events do not change any more.
+- After that point no stem has any sound yet. All of it counts as residual, so the tracks add up to the original at every moment.
+- Events after that point are drafts from Pass A.
+
+A live project also holds `log.jsonl`, one JSON object per line, for finding out afterwards how a recording went. It stays on your
+computer and never holds words that were spoken. Each line has `time`, `level`, `event`, `session_id` and `entry_point`.
+
+| `event` | Tells |
+|---|---|
+| `session_started` | Sample rate, channels, quality, and how long loading the models took |
+| `audio_gap` | `start_sec`, `lost_sec`, the `cause` (`device`, `buffer_full` or `disk`) and whether the length is `exact` |
+| `window_refined` | For each window of Pass B: which part, `took_sec`, `hop_sec` to the next one, and `behind_sec` |
+| `voice_command` | Whether it was `accepted`, the `action`, and otherwise the `reason` |
+| `command_armed`, `microphone_silent` | The Enter key was pressed; the microphone gave nothing |
+| `session_finished` | `stopped_by`, gaps, and the median, 95% and longest value of `draft_latency_sec`, `word_latency_sec` and `window_sec` |
+| `session_failed` | The kind of error |
+
+If a recording is cut off, by a crash for instance, its sound up to that moment is in `original.wav`, and
+`stemsight analyze recording.stemsight/original.wav` analyzes it from the beginning.

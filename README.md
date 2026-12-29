@@ -28,7 +28,7 @@ SFX   | 4.1.2 Door 0.81
 
 Everything runs on your computer. Audio never leaves it.
 
-> **Status: early.** Analyzing files works. Live listening, the MCP server for agents and the studio come next, in the
+> **Status: early.** Analyzing files and listening live work. The MCP server for agents and the studio come next, in the
 > [phases of the roadmap](docs/ARCHITECTURE.md#15-roadmap). So far it has only been tested on Apple Silicon.
 
 ## Quick start
@@ -54,6 +54,18 @@ uv run stemsight analyze song.wav --quality deep
 
 The first run lists the models it needs, about 1.8 GB, with their licenses, and asks before it downloads them.
 
+### Listen live
+
+```bash
+uv sync --extra deep --extra asr-mlx --extra live     # on Windows and Linux: asr instead of asr-mlx
+uv run stemsight listen                               # Ctrl-C stops it
+```
+
+The first time, it asks whether it may use the microphone. Quick guesses appear within about a second, and the full analysis replaces them
+a few seconds later. The recording is on your disk from the first moment, and if any sound is ever lost, the project says where and how
+much. With `--voice-commands`, you can say "hey StemSight, stop listening" or "hey StemSight, mark this". Without a microphone,
+`--simulate song.wav` plays a file into the same path.
+
 Macs with Intel cannot run `deep`, and `uv sync` does not cover them. `uv venv` and then `uv pip install '.[asr]'` should work there, but
 nobody has tried it yet.
 
@@ -70,6 +82,7 @@ nobody has tried it yet.
 | Command | What it does |
 |---|---|
 | `stemsight analyze FILE` | Turns a recording into a project folder |
+| `stemsight listen` | Records from the microphone into a project that grows while you listen |
 | `stemsight show PROJECT` | Prints it bar by bar. `--bars 5-8` and `--track drums` narrow it down, `--json` gives everything |
 | `stemsight critique PROJECT` | Lists mix faults: clipping, true peaks, masking, hum, phase, tempo drift, buried vocals |
 | `stemsight export PROJECT` | Writes MIDI files |
@@ -115,8 +128,9 @@ uv run pyright src
 
 StemSight is under the [MIT license](LICENSE). It stands on [PANNs](https://github.com/qiuqiangkong/audioset_tagging_cnn),
 [basic-pitch](https://github.com/spotify/basic-pitch), [Silero VAD](https://github.com/snakers4/silero-vad),
-[Demucs](https://github.com/facebookresearch/demucs), [beat_this](https://github.com/CPJKU/beat_this) and
-[Whisper](https://github.com/openai/whisper). [Earshot](https://github.com/Leonxlnx/earshot) by
+[Demucs](https://github.com/facebookresearch/demucs), [beat_this](https://github.com/CPJKU/beat_this),
+[Whisper](https://github.com/openai/whisper), [Moonshine](https://github.com/moonshine-ai/moonshine) and
+[sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx). [Earshot](https://github.com/Leonxlnx/earshot) by
 [@Leonxlnx](https://github.com/Leonxlnx), which lets coding agents judge and make sound effects, gets its own connector in Phase 3.
 
 Two things to know before you build on it. The HTDemucs weights that `deep` downloads have no stated license. And the `asr` and `media`

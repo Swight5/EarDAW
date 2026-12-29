@@ -7,8 +7,8 @@ This page explains how it works, why it works that way, and what comes next. It 
 Phase 0 and its addendum, brought up to date with what was built. [Section 14](#14-where-the-build-differs-from-the-approved-plan)
 lists every difference and its reason.
 
-**Status:** Phase 1, which analyzes files, is built. Everything marked *Phase 2* to *Phase 6* is an approved plan and does not
-exist yet.
+**Status:** Phase 1, which analyzes files, and Phase 2, which listens live, are built. Everything marked *Phase 3* to *Phase 6* is an
+approved plan and does not exist yet.
 
 | If you want | Read |
 |---|---|
@@ -83,7 +83,8 @@ stems of a neural network.
 ```mermaid
 flowchart TD
     file[Audio file] --> ingest["ingest: decode"]
-    mic["Microphone (Phase 2)"] -.-> ingest
+    mic[Microphone] --> live["live: record, draft, refine"]
+    live --> engine
     ingest --> engine["engine: listen, separate, transcribe, account"]
     plugins["plugins: separators, classifiers, speech"] --> engine
     engine --> scene["AudioSceneGraph"]
@@ -100,12 +101,13 @@ flowchart TD
 ```
 src/stemsight/
   schema/      JSON Schemas (the contract), Pydantic models, and the rules a JSON Schema cannot express
-  ingest/      file decoding; microphone buffer and disk spool in Phase 2
+  ingest/      file decoding
+  live/        microphone, ring buffer and disk spool, both passes, reconciliation, dictation, voice commands
   dsp/         beats, chords, notes, drums, sound effects, loudness, effect measurements, prosody
   models/      bundled ONNX models, and the list of downloadable ones with their SHA-256
   separation/  runs separators, checks what they return, splits off the melody
   audit/       residual, coverage, critique
-  engine/      the steps from audio to scene; live passes and reconciliation in Phase 2
+  engine/      the steps from audio to scene, for a file or for one window of a recording
   project/     reading and writing .stemsight folders, MIDI
   render/      solo, mute and time slices (Phase 3)
   views/       compact text for agents and people
@@ -172,34 +174,62 @@ the same result again on the same computer. Between devices, neural output can d
 The order of separators is `htdemucs`, `dsp_hpss` for `deep`, and `dsp_hpss` for `fast`. For speech it is `mlx_whisper`,
 `faster_whisper` for `deep`, and the other way round for `fast`. A plugin named with `--separator` or `--transcriber` comes first.
 
-### Listening live (Phase 2)
+### Listening live
 
-Live capture writes the original to disk at once and never changes it. Two passes read from there:
+`stemsight listen` turns sound into a project while it is being played. Three things run side by side:
 
-| | Pass A, at once | Pass B, a little later |
+```mermaid
+flowchart LR
+    mic[Sound device] --> ring["Ring buffer, 10 s"] --> disk[("original.wav")]
+    disk --> A["Pass A: guesses within a second"] --> scene["scene.json + revisions.jsonl"]
+    disk --> B["Pass B: full analysis, a few seconds later"] --> scene
+```
+
+The device's callback only copies samples into a ring buffer. A thread of its own writes them to disk as they came, and nothing changes
+them afterwards. Both passes read from that file at their own pace, so a slow analysis can never cost any sound.
+
+| | Pass A | Pass B |
 |---|---|---|
-| Window | 0.5 to 2 s, tagger every 0.5 s | 12 s with 50% overlap, or the whole file |
-| Rhythm and pitch | spectral-flux onsets, tempo, chroma chords | beat_this, basic-pitch, chord Viterbi, drum classes |
-| Sounds | PANNs tags | separation, lanes, accounting |
-| Speech | Moonshine streaming through [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), behind Silero VAD, word times marked `estimated` | Whisper large-v3-turbo on the vocal stem |
+| Looks at | The last 2 s, every 0.5 s. For the tempo, the last 8 s | 12 s, moving on by 6 s |
+| Rhythm and pitch | Spectral flux onsets, tempo, chroma chords, drum bands. No single notes | The same analysis as for a file |
+| Sounds | PANNs tags | The same analysis as for a file |
+| Speech | Moonshine through [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), behind Silero VAD, word times marked `estimated` | Whisper, on the vocal stem where there is one |
+| Events are | `draft`, at a reduced confidence | `refined`, then `locked` |
+
+**Seams.** A window of Pass B settles only its middle: the last second waits for the next window, which hears what follows. The cut goes
+to the quietest moment nearby, and the stems of both windows fade into each other over 20 ms with weights that add up to one. The tracks
+therefore add up to the original across every seam. An event that crosses the cut is joined to its other half.
 
 **Reconciliation**
 
 1. Events of the same type match when they start within 50 ms of each other and, if they have a pitch, lie within 50 cents.
-2. Pass B replaces a matching event of Pass A. The old one stays in the log as `superseded`.
-3. An event of Pass A without a match survives at half its confidence if the audio has an onset there. Otherwise it is superseded,
-   with the reason.
+2. Pass B replaces a matching event of Pass A. The old one stays in the log as `superseded`, and the new one names it.
+3. An event of Pass A without a match survives at half its confidence if the audio has an onset there and nothing in Pass B explains it.
+   Otherwise it is superseded, with the reason. A consonant inside a word counts as explained: Pass A takes many of them for drums.
 4. Every event keeps both its real time and its place on the grid, so snapping never moves audio.
 5. A region locks once no later window can change it.
 
-**When Pass B falls behind,** capture goes on to disk, the windows move further apart, and the backlog is finished after you stop.
-If the audio device itself loses samples, the exact gap is logged.
+**When Pass B falls behind,** recording goes on. After every window, the step to the next one becomes 1.25 times the median of the last
+five times, but at least 6 s and at most 9 s, and 9 s when more than 12 s are waiting. Larger steps mean less overlap, never a hole. When
+the recording stops, the rest is worked off before the project locks. A slow Pass A skips guesses, since they would be replaced anyway,
+but dictation always hears everything.
+
+**When sound is lost,** the project says so. A gap reported by the device is measured by its clock, filled with silence of the same
+length so that all later times stay right, and recorded as `AUDIO_LOST` with its exact samples. If the device reports a loss without a usable
+clock, the note says that the length is unknown.
+
+**At the end,** loudness, sections, effect profiles, MIDI and mix faults are measured over the whole recording. Then the project is
+locked, read back from disk and checked like any other. `log.jsonl` inside the project
+[records how the recording went](SCHEMA.md#projects-that-are-still-growing).
+
+Models are loaded and used once before the device opens. Loading them later would stop all threads for up to 0.2 s at a time.
 
 ### Revisions
 
 Each step from one state of a project to the next is one line in `revisions.jsonl`: `from_revision`, `to_revision` and a list of
 changes, each with `op`, `path`, `target_id`, `before`, `after` and `reason`. A file analysis writes a single revision, which adds
-every track and locks the project. Live capture will write many.
+every track and locks the project. A live recording writes many. Nothing is ever deleted, and playing all of them again gives exactly
+the events of the scene. The null test holds for each one: sound that no window has settled yet belongs to the residual.
 
 ## 5. How things are measured
 
@@ -320,14 +350,14 @@ and is `null` when this audio gives no way to measure it.
 
 ## 6. Speech
 
-| | Pass A (Phase 2) | `fast` | `deep` |
+| | Live, Pass A | `fast` | `deep` |
 |---|---|---|---|
 | Engine | sherpa-onnx, Apache-2.0 | faster-whisper, MIT | mlx-whisper on Apple Silicon, otherwise faster-whisper, both MIT |
-| Model | Moonshine streaming, MIT, English first | Whisper base, MIT | Whisper large-v3-turbo, MIT |
+| Model | Moonshine tiny, English, MIT | Whisper base, MIT | Whisper large-v3-turbo, MIT |
 | Hears | the mix, behind Silero VAD | the mix | the vocal stem |
 
 Bundled speech plugins must have MIT or Apache-2.0 for both code and weights, and the contract tests enforce it. That is why Parakeet TDT v3
-(weights CC BY 4.0) and the older Moonshine models for other languages are left out. Qwen3-ASR-1.7B (Apache-2.0) would qualify as an
+(weights CC BY 4.0) and some older Moonshine models for other languages, which are not MIT, are left out. Qwen3-ASR-1.7B (Apache-2.0) would qualify as an
 optional plugin, but needs a separate aligner for word times.
 
 ### From sound to words
@@ -358,14 +388,38 @@ Core measures it from the audio, so it is the same for every recognizer.
 | `emphasis` of a word | `σ(0.4 · z_energy + 0.3 · z_pitch + 0.3 · z_duration)` against the other words of its phrase |
 | `voice_mode` | `0.6 · held + 0.4 · min(1, length / 0.5 s)`, from the share of the voice that holds its pitch and the typical length of a voiced stretch. Above 0.62 is `sung`, below 0.45 is `spoken`, between them `mixed` |
 
-### Dictation and voice commands (Phases 2 to 4)
+### Live dictation
 
-- `stemsight listen --voice-commands`, with an optional wake phrase. sherpa-onnx documents custom phrases only for its command line
-  and Android, so the Python route is tested first.
-- In the studio, hold `D` to dictate. A clear "command" state shows when that is on.
-- An MCP server cannot push a message into a chat, so agents call `wait_for_voice_command(timeout_sec)`.
-- **Speech in captured audio is never a command.** Agents get transcripts marked as untrusted content, so a song or a video cannot
-  give them instructions.
+Silero VAD cuts the sound into phrases. While a phrase grows, Moonshine decodes it again from its beginning, and a word is shown once two
+decodings in a row agree on it. **This is not a streaming decoder.** sherpa-onnx offers Moonshine in Python only for finished clips, but a
+decoding is so quick (20 to 45 ms) that repeating it works as well. The first transcript is English only. Whisper replaces it.
+
+### Voice commands
+
+`stemsight listen --voice-commands` obeys two requests: "stop listening" and "mark this". They count only after the wake phrase, "hey
+stemsight" unless changed, or after the Enter key.
+
+sherpa-onnx documents custom wake phrases for its command line and for Android. They work from Python too, so no fallback was needed.
+Over five computer voices and three sentences each, the phrase was found 15 times out of 15, with no false alarm in 25 other sentences.
+Two things had to be found out by trying: the detector must start afresh for every phrase, or sound from before can hide the wake words,
+and it needs the spelling "stem sight" as well. Without the `live` extra or the model, the Enter key still works.
+
+**Speech in captured audio is never a command by itself.** A request is refused, with the reason in the log, unless all of this is true:
+
+| Rule | Reason in the log |
+|---|---|
+| The sound comes from a microphone, not from a file | `not_a_microphone` |
+| No music is playing | `music_is_playing` |
+| The voice stands clearly above the background | `voice_in_background` |
+| The wake phrase starts the sentence | `wake_phrase_not_at_start` |
+| The request is one of the two known ones | `unknown_command` |
+
+Every transcript carries `content_trust: "untrusted"`, and the text view says the same above any quoted words, so a song or a video
+cannot give instructions to an agent. **One limit remains:** a loud voice from a loudspeaker, without music, that says the wake phrase
+cannot be told from a person in the room. That is why the only two commands are harmless.
+
+Still to come: hold `D` to dictate in the studio (Phase 4), and `wait_for_voice_command(timeout_sec)` for agents, since an MCP server
+cannot push a message into a chat (Phase 3).
 
 ## 7. Critique
 
@@ -582,7 +636,7 @@ a migration.
 
 ### The service
 
-`SceneService` in [`service.py`](../src/stemsight/service.py) is what every front end uses: `analyze`, `open`, `critique`, `export`,
+`SceneService` in [`service.py`](../src/stemsight/service.py) is what every front end uses: `analyze`, `listen`, `open`, `critique`, `export`,
 `downloads`, `connected` and `subscribe`. Listeners get plain dictionaries, ready for JSON:
 
 | `type` | Fields |
@@ -591,10 +645,17 @@ a migration.
 | `analysis_progress` | `stage`, `fraction` |
 | `analysis_finished` | `project_id`, `path`, `revision_id`, `duration_sec`, `bpm`, `key`, `residual_pct`, `event_coverage_pct`, `events` |
 | `analysis_failed` | `source`, `error` |
+| `listen_started` | `path`, `device`, `sample_rate`, `max_minutes` |
+| `revision` | `revision_id`, `refinement_status`, `locked_until_sample`, `changes` |
+| `audio_gap` | `start_sec`, `lost_sec`, `cause` |
+| `voice_command` | `accepted`, `action`, `by`, `reason`, `at_sec`, `text`, `content_trust` |
+| `listen_note` | `code`, `message` |
+| `listen_finished` | `path`, `project_id`, `stopped_by`, `duration_sec`, `revisions`, `gaps`, `lost_sec`, `residual_pct`, `event_coverage_pct` and the timings from the log |
+| `listen_failed` | `path`, `error` |
 
 ### The command line
 
-`analyze`, `show`, `critique`, `export`, `verify`, `plugin list` and `doctor`. Results go to standard output, and progress, questions and
+`analyze`, `listen`, `show`, `critique`, `export`, `verify`, `plugin list` and `doctor`. Results go to standard output, and progress, questions and
 errors to standard error. With `--json` the output is for programs. The exit code is 0 for success, 1 for a failure or a "no", and 2 for
 wrong usage or when models are missing and nobody is there to ask.
 
@@ -674,6 +735,7 @@ the finished files.
 | `stemsight[deep]` | torch, demucs, beat-this | Neural stems and beats. Not on Intel Macs |
 | `stemsight[asr]` | faster-whisper | Words, on any computer. **Also installs PyAV, which contains GPL libraries** |
 | `stemsight[asr-mlx]` | mlx-whisper | Words on Apple Silicon, on the GPU |
+| `stemsight[live]` | sherpa-onnx, sentencepiece | Quick words and the wake phrase in `stemsight listen` |
 | `stemsight[media]` | PyAV | M4A and video on a computer with neither ffmpeg nor macOS. Contains GPL libraries |
 
 `mcp` joins in Phase 3, and an extra named `ui` with fastapi and uvicorn in Phase 4.
@@ -688,8 +750,9 @@ the finished files.
 
 ## 12. Safety
 
-- An agent cannot turn on the microphone until its owner has allowed that once in the configuration. Recordings have a time limit and
-  stay on the computer. (Phases 2 and 3)
+- Nothing can turn on the microphone until its owner has allowed that once, by answering a question in a terminal or by editing
+  `~/.config/stemsight/config.toml`. The service checks this, so no front end can get around it, and `--yes` does not count as an answer.
+  Recordings end after 30 minutes unless that file says otherwise, and stay on the computer.
 - MCP tools read and write only in folders the owner has allowed. (Phase 3)
 - The studio listens on localhost only. (Phase 4)
 - Model files come from fixed addresses and are used only if their SHA-256 matches. PyTorch checkpoints load without running code from them.
@@ -714,6 +777,12 @@ math. It does not prove accuracy on real music, which [MEASUREMENTS.md](MEASUREM
 | Word times | Starts within 100 ms | `test_offline.py::TestSpeech`, `test_speech.py::test_word_starts_are_corrected_to_within_100_ms` |
 | No invented words | Silence and noise give none | `test_offline.py::TestOddInput`, `test_speech.py::test_words_heard_in_silence_are_dropped_and_reported` |
 | Pitch of a voice | Slope within 10% | `test_prosody.py::test_pitch_slope_within_10_percent` |
+| Live tracks add up | The null test holds on every published revision, over every seam, and on the locked project | `test_live.py`, `test_live_scene.py` |
+| No sound lost live | A Pass B that is far too slow still finishes, and the original on disk is identical to what was played | `test_live.py`, `test_listen.py::TestCommandLine::test_a_killed_recording_keeps_its_sound` |
+| Gaps are reported | Sound that the device drops is noted to the exact sample | `test_live.py`, `test_capture.py` |
+| Nothing vanishes from the log | Playing all revisions again gives the events of the scene | `test_live.py`, `test_live_scene.py` |
+| Voice commands | Work when spoken, and do nothing in music, from a file or without the wake phrase | `test_listen.py::TestVoiceCommands`, `test_commands.py`, `test_wake.py` |
+| The microphone stays off | Neither a program, `--yes` nor a broken settings file can turn it on | `test_listen.py::TestPermission`, `test_settings.py` |
 | Critique | Every check finds its planted fault and passes a clean file | `test_critique.py` |
 | Saving | A crash leaves no half-written project, and changed files are noticed | `test_bundle.py`, `test_save.py` |
 | Licenses | No GPL in core, every model listed with its license | `test_licenses.py` |
@@ -736,6 +805,7 @@ math. It does not prove accuracy on real music, which [MEASUREMENTS.md](MEASUREM
 | An energy gate for singing | Held pitches where the tagger hears a voice | Energy alone lets instruments through |
 | 12 s windows with overlap for separation | The whole file at once | The windows are for live audio. Demucs works in segments of 7.8 s by itself |
 | `mcp` in core | Joins in Phase 3 | Nothing uses it yet |
+| Streaming Moonshine | The growing phrase is decoded again and again | sherpa-onnx has no streaming Moonshine for Python |
 
 The interface gained `downloads`, `method`, `weights`, `describes_shape_only`, `model_name` and `can_run`. The schema gained `bleed_pct`.
 Nothing that was approved was taken out of either.
@@ -749,10 +819,10 @@ All six phases are approved and active. Each one ends with a report and waits fo
 Schemas, residual and coverage audits, plugin system with contract tests, synthetic audio and speech, separation, beats, chords, notes,
 drums, sound effects, effect measurements, transcription, prosody, critique, and the command line.
 
-### Phase 2: Live
+### Phase 2: Live (built)
 
-- Microphone ring buffer and disk spool, both passes, reconciliation and revision diffs, as in [section 4](#listening-live-phase-2)
-- Dictation with Moonshine behind Silero VAD, voice commands with an optional wake phrase
+Microphone, ring buffer and disk spool, both passes, reconciliation and revisions, dictation, voice commands, `stemsight listen`, and a
+simulated sound device that runs all of it in the tests. [How it works](#listening-live).
 
 ### Phase 3: Agents
 

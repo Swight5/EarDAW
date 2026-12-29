@@ -3,11 +3,11 @@
 How accurate and how fast StemSight is, and what nobody has measured yet. Every table comes from one command:
 
 ```bash
-uv run python tools/measure.py beats drums rooms songs planted speech real
+uv run python tools/measure.py beats drums rooms songs planted speech passes live real
 ```
 
-Measured on 2026-12-27 with version 0.1.0.dev0 on a Mac with an Apple M6, 12 cores and 32 GB, macOS 27.2.1, Python 3.12. Other programs were
-busy at the same time, so the times are upper limits. No other kind of computer has been tested yet.
+Measured on 2026-12-27, and live listening on 2026-12-29, with version 0.1.0.dev0 on a Mac with an Apple M6, 12 cores
+and 32 GB, macOS 27.2.1, Python 3.12. Other programs were busy at the same time, so the times are upper limits. No other kind of computer has been tested yet.
 
 **F1** weighs what was missed against what was made up. At 1.00, everything was found and nothing was invented.
 
@@ -90,7 +90,85 @@ A computer voice reading 158 words, without music or noise. Real speakers in rea
 
 The same large model is about eleven times as fast on the Mac's GPU as on its CPU. "Ready in" is the time to load it and warm it up.
 
-## 2. Real songs
+## 2. Listening live
+
+Synthetic sound again, played into the live path by a simulated sound device. **No real microphone has been measured yet.**
+
+### One window
+
+Every model has been opened and used once before the clock starts. The speech recognizer is `faster_whisper` with Whisper base for `fast`,
+and `mlx_whisper` with large-v3-turbo for `deep`. Stems in `deep` come from HTDemucs through the `demucs` package, on the Mac's GPU.
+
+| Pass | Window | Runs | Median, s | 95%, s | Longest, s |
+|---|---|---|---|---|---|
+| A | 2 s | 40 | 0.111 | 0.332 | 0.493 |
+| B, fast, with words | 12 s | 6 | 4.87 | 6.51 | 6.80 |
+| B, deep, with words | 12 s | 6 | 8.17 | 9.20 | 9.22 |
+
+**These times depend on what else the computer is doing.** Many other programs were busy here. On the same day, the median for `deep` was
+4.5 s at a quieter moment, 5.8 s in between and 8.2 s in the table. Pass B keeps up with the sound as long as a window takes less than about
+9 s. Above that it falls behind while recording, and catches up after you stop.
+
+The step from one window to the next follows from this: 1.25 times the median of the last five windows, within 6 and 9 s. 6 s gives the
+full overlap of 50%, and 9 s still leaves 3 s for joining two windows.
+
+### A whole recording
+
+A song of 40 s with nine spoken words, in real time.
+
+| Mode | Drafts after | Live words after | One window of Pass B | Furthest behind | Done after the end | Lost | Null test |
+|---|---|---|---|---|---|---|---|
+| fast | 0.6 s, 95% within 0.9 s | 1.2 s, 95% within 1.6 s | 5.5 s, 95% within 7.3 s | 9.5 s | 12.9 s | 0 s | passed |
+| deep | 0.5 s, 95% within 0.8 s | 1.0 s, 95% within 1.5 s | 6.6 s, 95% within 10.7 s | 13.4 s | 11.2 s | 0 s | passed |
+
+The same recording analyzed as a file, for comparison:
+
+| Mode | Heard | Kick F1 | Snare F1 | Hi-hat F1 | Chords right | Word errors |
+|---|---|---|---|---|---|---|
+| fast | live | 0.91 | 0.95 | 0.94 | 100% | 1 of 9 |
+| fast | as a file | 0.89 | 0.96 | 0.95 | 100% | 1 of 9 |
+| deep | live | 1.00 | 0.99 | 1.00 | 100% | 0 of 9 |
+| deep | as a file | 1.00 | 0.99 | 1.00 | 100% | 0 of 9 |
+
+"Drafts after" counts from the hit itself to the moment it is in the project, and "live words after" from the end of a word. "Done after
+the end" is the wait between the end of the sound and the locked project.
+
+### Long recordings
+
+Half an hour of one channel at 44.1 kHz, about 24,500 events, passed through everything but the models: one real window from `fast` was
+repeated until the time was full. This tests the bookkeeping, the disk and the closing measurements. It does **not** test half an hour of
+recognition, and it ran faster than real time.
+
+| Length | Memory while recording | Closing measurements | Memory for them | Null test |
+|---|---|---|---|---|
+| 9 min | 0.7 GB | 49 s | 3.3 GB | passed |
+| 30 min | 0.9 GB | 204 s, with other tests running | 6.0 GB | passed |
+
+**The closing measurements of a long recording need a lot of memory**, and more with two channels. On a computer with 8 GB, set a shorter
+limit with `--minutes`. Saving the half-hour project held up other threads for 87 ms at most; the ring buffer holds 10 s of sound.
+
+### What was tried to make it faster
+
+| Idea | Before and after | Verdict |
+|---|---|---|
+| Keep models open between windows | `deep` 6.3 s to 4.5 s, `fast` 4.7 s to 4.1 s, medians in the same run | Kept |
+| Load and use every model once before the device opens | Longest pause of other threads: 217 ms to 20 ms. First Pass A: 1.7 s to 0.06 s | Kept |
+| A separate process for Pass B | Not built. With warm models, 20 ms is far below what the 10 s ring buffer can take | Not needed |
+| Beat grid without comparing every beat with every other one | Half an hour of beats: 207 MB to under 1 MB, and 1.9 s to 0.12 s for numbering them. Memory while recording: 3.1 GB to 0.9 GB. Same result for 600 random beat lists | Kept |
+| Track measurements in pieces, one stem in memory at a time | 9 min: 58 s to 49 s, and 3.8 GB to 3.3 GB | Kept |
+| Set old objects aside, so that Python does not search them for garbage | Those searches took 100 to 290 ms each with 24,500 events; now each covers one window | Kept |
+| Collect garbage after every window to save memory | No change: the memory went to the beat grid | Dropped as a reason |
+
+### Wake phrase
+
+"Hey StemSight" and a request, spoken by five macOS voices, and other sentences by the same voices.
+
+It was found 15 times out of 15, with no false alarm in 25 other sentences. A more sensitive detector gave 2 false alarms in the same 25
+sentences, and extra spellings of the phrase gave 6, so neither is used.
+
+It never fired in 30 s of noise. Real people, accents and rooms have not been tested.
+
+## 3. Real songs
 
 Nobody has written down every note of these songs, so there is nothing to score. What can be checked is the accounting, the speed and
 whether the result is plausible. Each run goes from the file to the saved and verified project. The time is the lower of two runs.
@@ -124,10 +202,14 @@ The songs come from the [examples of librosa](https://librosa.org/doc/latest/rec
 | `vibeace` | "Vibe Ace" by Kevin MacLeod | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
 | `fishin` | "Let's Go Fishin'" by Karissa Hobbs | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
 
-## 3. What nobody has measured yet
+## 4. What nobody has measured yet
 
 - **Notes, chords, drum hits and words of real songs** against a trusted transcription. That needs recordings with annotations and a
   suitable license.
+- **A real microphone.** All live results come from a simulated sound device. How often a real one loses sound, and how well speech is
+  understood across a room, is unknown.
+- **More than about a minute of live listening with the models running.** Longer recordings were only tested with one window repeated, as
+  described above. The time limit is 30 minutes by default.
 - **How clean the stems are** compared with other tools. `deep` uses HTDemucs as it is, so its published results apply to the stems
   before StemSight moves melody and sound effects into tracks of their own.
 - **Windows, Linux, NVIDIA GPUs and Intel Macs.**
