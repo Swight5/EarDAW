@@ -19,6 +19,7 @@ import time
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, replace
+from importlib.util import find_spec
 from pathlib import Path
 from typing import Any, Literal, Protocol
 
@@ -26,14 +27,14 @@ import numpy as np
 
 from stemsight.engine.offline import Options, choose
 from stemsight.models.vad import RATE
-from stemsight.models.weights import default_cache
-from stemsight.plugins import AudioBuffer, PluginError, PluginUnavailable, can_run
+from stemsight.models.weights import MANIFEST, Weight, default_cache, is_cached, is_offline
+from stemsight.plugins import AudioBuffer, PluginContext, PluginError, PluginUnavailable, can_run
 from stemsight.plugins.registry import Registry
 from stemsight.project import ProjectReader
 from stemsight.schema import CaptureSource, Diagnostic, SpeechEvent
 
 from .capture import RING_SEC, Gap, Recorder, Spool
-from .commands import Gate, WakeWord
+from .commands import WAKE_MODEL, Gate, WakeWord
 from .dictation import Dictation
 from .draft import STEP_SEC, Drafter
 from .finish import describe
@@ -90,6 +91,20 @@ def percentiles(values: list[float]) -> dict[str, float] | None:
     return {"p50": round(float(p50), 3), "p95": round(float(p95), 3), "max": round(max(values), 3), "n": len(values)}
 
 
+def live_weights(options: Options, live: LiveOptions, registry: Registry) -> list[Weight]:
+    """Model files that only live listening needs and that are not here yet."""
+    cache = options.cache_dir or default_cache()
+    ctx = PluginContext("cpu", cache)
+    needed: list[Weight] = []
+    if live.drafts and (options.speech or live.voice_commands):
+        for cls in choose(registry, "asr_dictation", None, [live.dictation]):
+            if can_run(cls, ctx).ok and options.language in (None, *cls.languages):
+                needed += cls.downloads(ctx)
+    if live.voice_commands and find_spec("sherpa_onnx") and not is_offline():
+        needed.append(MANIFEST[WAKE_MODEL])
+    return [w for w in needed if not is_cached(w, cache)]
+
+
 class LiveSession:
     def __init__(
         self,
@@ -131,6 +146,11 @@ class LiveSession:
         """End the recording. What has been recorded is still analysed to the end."""
         self.stopped_by = self.stopped_by or by
         self._stop.set()
+
+    @property
+    def recorded(self) -> bool:
+        """Whether any sound has reached the disk."""
+        return self._arrived[0] > 0
 
     def arm(self) -> None:
         """The user pressed a key, so the next phrase may be a command."""

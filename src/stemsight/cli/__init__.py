@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import signal
 import sys
+import threading
 import time
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
@@ -20,10 +22,12 @@ from stemsight.models.weights import WeightError, model_list
 from stemsight.plugins import KINDS, PluginError, can_run
 from stemsight.plugins.registry import PluginNotFound, discover
 from stemsight.project import BundleError
-from stemsight.service import Message, SceneService
+from stemsight.service import Message, MicrophoneOff, SceneService
+from stemsight.settings import SettingsError, allow_microphone, load, settings_path
 
 if TYPE_CHECKING:
     from stemsight.engine.offline import Options
+    from stemsight.live.session import LiveOptions
 
 
 class Quality(StrEnum):
@@ -101,7 +105,7 @@ def _explained(*also: type[Exception]) -> Iterator[None]:
     """Turns failures that people can do something about into one clear line. Anything else is a bug and shows its trace."""
     try:
         yield
-    except (BundleError, PluginError, PluginNotFound, WeightError, *also) as e:
+    except (BundleError, PluginError, PluginNotFound, SettingsError, WeightError, *also) as e:
         _fail(str(e.args[0]) if e.args else type(e).__name__)
 
 
@@ -152,9 +156,9 @@ class _Progress:
         self.last = stage
 
 
-def _allow_downloads(service: SceneService, options: Options, yes: bool) -> None:
+def _allow_downloads(service: SceneService, options: Options, yes: bool, live: LiveOptions | None = None) -> None:
     """Nothing is fetched before the user has seen what it is, how big it is and under which license it comes."""
-    missing = model_list(service.downloads(options), service.cache_dir)
+    missing = model_list(service.downloads(options, live), service.cache_dir)
     if not missing:
         return
     _say("This needs models that are not on this computer yet:")
@@ -254,6 +258,147 @@ def analyze(
     typer.echo(f"Saved in {target}\nSee it bar by bar with: stemsight show {shown}")
     if quality is Quality.fast:
         typer.echo("For real stems and better notes, analyze with: --quality deep")
+
+
+class _Watch:
+    """Shows a recording while it runs: one line that keeps changing, and a line of its own for whatever matters later."""
+
+    def __init__(self) -> None:
+        self.live = sys.stderr.isatty()
+        self.said = ""
+        self.started = 0.0
+        self.recording = False
+
+    def _line(self, text: str) -> None:
+        _say(f"\r\033[K{text}" if self.live else text)
+
+    def __call__(self, m: Message) -> None:
+        kind = m["type"]
+        if kind == "listen_started":
+            self.started, self.recording = time.monotonic(), True
+            limit = f", for {m['max_minutes']:g} min at most" if m["max_minutes"] else ""
+            self._line(f"Listening to {m['device']}{limit}. Press Ctrl-C to stop.")
+        elif kind == "audio_gap":
+            self._line(f"warning: {1000 * m['lost_sec']:.0f} ms of sound were lost at {m['start_sec']:.1f} s ({m['cause']})")
+        elif kind == "listen_note":
+            self._line(f"note: {m['message']}")
+        elif kind == "voice_command":
+            self._line(f"voice command: {m['action']}" if m["accepted"] else f"voice command ignored: {m['reason'].replace('_', ' ')}")
+        elif self.live and kind == "revision" and self.recording:
+            for c in m["changes"]:
+                after = c["after"] or {}
+                if c["op"] in ("add", "update") and "words" in after:
+                    self.said = " ".join(w["text"] for w in after["words"])
+            typer.echo(f"\r\033[K{time.monotonic() - self.started:5.0f} s  {self.said[-60:]}", nl=False, err=True)
+        elif kind == "analysis_progress" and m["stage"] in ("loading models", "working off the rest", "checking the mix"):
+            self.recording = False
+            self._line(f"{m['stage']} ..." + (f" {100 * m['fraction']:.0f}%" if m["fraction"] else ""))
+
+
+def _ask_for_microphone() -> None:
+    """A person has to say yes once. --yes does not count, because a program can pass it."""
+    if load().microphone_allowed or not _someone_is_there():
+        return
+    _say(f"StemSight has never used the microphone here. Recordings stay on this computer. Your answer is kept in {settings_path()}.")
+    if not typer.confirm("Allow it to record from the microphone from now on?", default=False, err=True):
+        raise typer.Exit(1)
+    allow_microphone()
+
+
+@contextmanager
+def _ctrl_c_stops(service: SceneService) -> Iterator[None]:
+    """The first Ctrl-C ends the recording, which is then analysed to the end. The second one quits."""
+
+    def stop(*_: object) -> None:
+        if service.session and service.session.stopped_by is None and service.session.recorded:
+            service.session.stop("user")
+        else:
+            raise KeyboardInterrupt
+
+    before = signal.signal(signal.SIGINT, stop)
+    try:
+        yield
+    finally:
+        signal.signal(signal.SIGINT, before)
+
+
+def _enter_arms(service: SceneService) -> None:
+    for _ in sys.stdin:
+        if service.session:
+            service.session.arm()
+
+
+@app.command()
+def listen(
+    output: Annotated[Path | None, typer.Option("--output", "-o", help="Project folder to write.  [default: ./recording-<time>.stemsight]", show_default=False)] = None,
+    quality: Annotated[Quality, typer.Option("--quality", "-q", help="How Pass B analyses: fast, or deep with neural networks.")] = Quality.fast,
+    minutes: Annotated[float | None, typer.Option(min=0.01, help="Stop after this long.  [default: max_minutes in the settings, 30]", show_default=False)] = None,
+    input: Annotated[str | None, typer.Option(metavar="NAME", help="Record from this device.  [default: the system's microphone]", show_default=False)] = None,
+    language: Annotated[str | None, typer.Option(help="Language of the words, such as en or de.  [default: detected]", show_default=False)] = None,
+    speech: Annotated[bool, typer.Option("--speech/--no-speech", help="Write down what is said or sung.")] = True,
+    voice_commands: Annotated[bool, typer.Option("--voice-commands", help="Obey \"stop listening\" and \"mark this\" after the wake phrase or the Enter key.")] = False,
+    wake_phrase: Annotated[str | None, typer.Option(metavar="WORDS", help="English words to say first.  [default: hey stemsight]", show_default=False)] = None,
+    simulate: Annotated[Path | None, typer.Option(metavar="FILE", help="Play this audio file into the live path instead of using a microphone.")] = None,
+    settings: Annotated[list[str] | None, typer.Option("--set", metavar="NAME=VALUE", help="A setting for the plugins. Can be repeated.")] = None,
+    connect: Annotated[list[str] | None, typer.Option(metavar="ID", help="Run this connector plugin meanwhile. Can be repeated.")] = None,
+    force: Annotated[bool, typer.Option("--force", "-f", help="Replace a project that already exists.")] = False,
+    yes: Annotated[bool, typer.Option("--yes", "-y", help="Download missing models without asking.")] = False,
+    as_json: AsJson = False,
+    quiet: Annotated[bool, typer.Option("--quiet", "-Q", help="Print nothing but errors.")] = False,
+) -> None:
+    """Record from the microphone into a project that grows while you listen.
+
+    Quick guesses appear at once and are replaced by the full analysis a few seconds later. Nothing leaves this computer.
+    """
+    from stemsight.engine.offline import Options
+    from stemsight.ingest.files import AudioFileError, load_audio
+    from stemsight.live.session import LiveOptions
+    from stemsight.live.simulate import Simulated
+    from stemsight.views import clock, headline, track_table
+
+    config, finished = _pairs(settings or [], "--set"), {}
+    service = _service()
+    if not quiet:
+        service.subscribe(_Watch())
+    service.subscribe(lambda m: finished.update(m) if m["type"] == "listen_finished" else None)
+    options = Options(quality=quality.value, speech=speech, language=language, config=config)
+    with _explained(AudioFileError):
+        mine, source = load(), None
+        if simulate:
+            audio = load_audio(simulate)
+            source = Simulated(audio.samples, audio.sample_rate, name=simulate.name)
+        else:
+            _ask_for_microphone()
+            mine = load()
+        live = LiveOptions(max_minutes=minutes or (None if simulate else mine.max_minutes), voice_commands=voice_commands, wake_phrase=wake_phrase or mine.wake_phrase)
+        if not simulate and not mine.microphone_allowed:
+            try:
+                service.check_microphone(live)
+            except MicrophoneOff as e:
+                _fail(str(e), 2)
+        _allow_downloads(service, options, yes, live)
+        if voice_commands and sys.stdin.isatty():
+            threading.Thread(target=_enter_arms, args=(service,), daemon=True).start()
+        with service.connected(connect or [], config), _ctrl_c_stops(service):
+            project = service.listen(output, options, live, source, force, input, "cli")
+    for problem in service.problems:
+        _say(f"warning: {problem}")
+    if as_json:
+        finished.pop("type")
+        _json({**finished, "diagnostics": [d.model_dump(mode="json") for d in project.scene.diagnostics]})
+        return
+    if quiet:
+        return
+    lost = f"{finished['gaps']} gaps, {finished['lost_sec']:.2f} s of sound lost" if finished["gaps"] else "no sound was lost"
+    facts = [clock(finished["duration_sec"]), lost, f"{finished['revisions']} revisions"]
+    if finished["draft_latency_sec"]:
+        facts.append(f"guesses after {finished['draft_latency_sec']['p50']:.1f} s")
+    typer.echo(f"{headline(project.scene)}\n{' · '.join(facts)}\n\n{track_table(project.scene)}\n")
+    for d in project.scene.diagnostics:
+        typer.echo(f"{'note' if d.severity == 'info' else d.severity}: {d.message}")
+    root = project.root
+    shown = f'"{root}"' if " " in str(root) else root
+    typer.echo(f"Saved in {root}\nSee it bar by bar with: stemsight show {shown}")
 
 
 @app.command()

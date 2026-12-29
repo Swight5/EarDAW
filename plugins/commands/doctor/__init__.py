@@ -43,6 +43,29 @@ class Doctor(CommandPlugin):
             print(f"  {m.name:<29}{m.size / 1e6:>7.0f} MB   {m.license or 'license not stated':<20}{'downloaded' if m.cached else 'not downloaded'}")
         return 0 if ok else 1
 
+    def _live(self, service, ctx):
+        """Looks at the settings and the installed parts. It never opens the microphone."""
+        from stemsight.live.microphone import MicrophoneError, _portaudio
+        from stemsight.settings import SettingsError, load, settings_path
+
+        out = []
+        try:
+            _portaudio()
+            mine = load()
+            detail = f"allowed, up to {mine.max_minutes:g} min" if mine.microphone_allowed else f"not allowed yet; `stemsight listen` asks you, or edit {settings_path()}"
+            out.append(("ok" if mine.microphone_allowed else "off", "microphone", detail))
+        except MicrophoneError as e:
+            out.append(("missing", "microphone", str(e)))
+        except SettingsError as e:
+            out.append(("problem", "microphone", str(e)))
+        words = next((e for e in service.registry.list("asr_dictation") if e.id == "moonshine"), None)
+        ready = can_run(words.cls, ctx) if words else None
+        if ready and ready.ok:
+            out.append(("ok", "live words", "moonshine, English; other languages appear a few seconds later"))
+        else:
+            out.append(("missing", "live words", ready.reason if ready else "the moonshine plugin is not there"))
+        return out
+
     def _checks(self, service, ctx):
         from stemsight.engine.offline import devices
         from stemsight.ingest import files
@@ -71,6 +94,7 @@ class Doctor(CommandPlugin):
             out.append(("missing", "deep analysis", "; ".join(why) or "run: pip install 'stemsight[deep]'"))
         speech, why = usable("asr_dictation")
         out.append(("ok", "speech", ", ".join(speech)) if speech else ("missing", "speech", "; ".join(why) or "run: pip install 'stemsight[asr]'"))
+        out += self._live(service, ctx)
         out.append(("ok", "plugins", f"{len(registry.entries)} loaded"))
         out += [("problem", p.kind, f"{p.location}: {p.message}") for p in registry.problems]
         return out

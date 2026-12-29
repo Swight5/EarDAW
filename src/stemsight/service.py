@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import os
+import shutil
+import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import replace
@@ -14,32 +17,41 @@ from stemsight.plugins import (
     ContractViolation,
     ExporterPlugin,
     PluginContext,
+    PluginError,
     PluginUnavailable,
     can_run,
 )
 from stemsight.plugins.registry import Registry, discover
 from stemsight.project import ProjectReader, check_target
 from stemsight.schema import CaptureSource, CritiqueReport, Diagnostic, Severity
+from stemsight.settings import Settings, load, settings_path
 
 if TYPE_CHECKING:
     from stemsight.audit.critique import Limits
     from stemsight.engine.offline import Options
+    from stemsight.live.session import LiveOptions, LiveSession, Source
 
 Message = dict[str, Any]
 Listener = Callable[[Message], None]
+
+
+class MicrophoneOff(PluginError):
+    """The user has not allowed what was asked for. Only a person can change that."""
 
 
 class SceneService:
     """Analyses recordings, opens and checks projects, and tells listeners what is going on.
 
     Every message is a plain dictionary with a "type", ready for JSON:
-    analysis_started, analysis_progress, analysis_finished and analysis_failed.
+    analysis_started, analysis_progress, analysis_finished and analysis_failed for files, and
+    listen_started, revision, audio_gap, voice_command, listen_note, listen_finished and listen_failed for live sound.
     """
 
     def __init__(self, registry: Registry | None = None, cache_dir: Path | None = None):
         self.registry = registry or discover()
         self.cache_dir = cache_dir or default_cache()
         self.problems: list[str] = []  # listeners that failed
+        self.session: LiveSession | None = None  # the recording that is running now
         self._listeners: list[Listener] = []
 
     # -- messages ----------------------------------------------------------------------------------
@@ -99,11 +111,16 @@ class SceneService:
     def target_for(self, source: str | Path) -> Path:
         return Path.cwd() / f"{Path(source).stem}.stemsight"
 
-    def downloads(self, options: Options) -> list[Weight]:
-        """Model files that analysing with these options would download first."""
+    def downloads(self, options: Options, live: LiveOptions | None = None) -> list[Weight]:
+        """Model files that analysing with these options would download first, or listening, if `live` is given."""
         from stemsight.engine.offline import missing_weights
 
-        return missing_weights(self._here(options), self.registry)
+        out = missing_weights(self._here(options), self.registry)
+        if live:
+            from stemsight.live.session import live_weights
+
+            out += live_weights(self._here(options), live, self.registry)
+        return out
 
     def _here(self, options: Options) -> Options:
         return options if options.cache_dir else replace(options, cache_dir=self.cache_dir)
@@ -141,6 +158,72 @@ class SceneService:
             residual_pct=audit.residual_pct, event_coverage_pct=audit.event_coverage_pct,
             events={t.name: len(t.events) for t in project.scene.tracks},
         )  # fmt: skip
+        return project
+
+    # -- live ----------------------------------------------------------------------------------------
+
+    def _microphone(self, live: LiveOptions, device: str | None) -> Source:
+        """The microphone, if its owner allows it for that long."""
+        from stemsight.live.microphone import Microphone
+
+        allowed = self.check_microphone(live)
+        return Microphone(device or allowed.input)
+
+    def check_microphone(self, live: LiveOptions) -> Settings:
+        """Raise unless the user's settings allow a recording like this."""
+        allowed, path = load(), settings_path()
+        if not allowed.microphone_allowed:
+            raise MicrophoneOff(f"the microphone is off. To allow it, write these two lines into {path}:\n[microphone]\nallowed = true")
+        if live.max_minutes is None or live.max_minutes > allowed.max_minutes:
+            raise MicrophoneOff(f"recordings may last {allowed.max_minutes:g} minutes at most; its owner can change max_minutes in {path}")
+        return allowed
+
+    def listen(
+        self,
+        target: str | Path | None = None,
+        options: Options | None = None,
+        live: LiveOptions | None = None,
+        source: Source | None = None,
+        overwrite: bool = False,
+        device: str | None = None,
+        entry_point: str = "library",
+    ) -> ProjectReader:
+        """Record until `self.session.stop()`, a voice command or the time limit, and return the finished project.
+
+        The project at `target` can be opened from the first second on, and is always complete up to that moment.
+        Without a `source`, this uses the microphone, which must have been allowed in the user's settings.
+        """
+        from stemsight.engine.offline import Options
+        from stemsight.live.microphone import Microphone
+        from stemsight.live.session import LiveOptions, LiveSession
+
+        if self.session:
+            raise PluginError("a recording is running already")
+        live = live or LiveOptions()
+        target = Path(target) if target else Path.cwd() / f"recording-{time.strftime('%Y%m%d-%H%M%S')}.stemsight"
+        check_target(target, overwrite)
+        if source is None:
+            source = self._microphone(live, device)
+        elif isinstance(source, Microphone):
+            self.check_microphone(live)
+        old = target.with_name(f".{target.name}.{os.getpid()}.old") if target.exists() else None
+        if old:
+            os.replace(target, old)
+        self.session = session = LiveSession(source, target, self._here(options or Options()), live, self.registry, self.publish, entry_point)
+        try:
+            project = session.run()
+        except BaseException:
+            if old and not session.recorded:  # nothing new was recorded, so nothing old may be lost
+                shutil.rmtree(target, ignore_errors=True)
+                os.replace(old, target)
+                old = None
+            elif not session.recorded:
+                shutil.rmtree(target, ignore_errors=True)
+            raise
+        finally:
+            self.session = None
+            if old:
+                shutil.rmtree(old, ignore_errors=True)
         return project
 
     def open(self, path: str | Path) -> ProjectReader:
