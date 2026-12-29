@@ -191,7 +191,7 @@ export class Feed {
   }
 
   private open() {
-    const s = new WebSocket(`ws://${location.host}/api/live`);
+    const s = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/live`);
     this.socket = s;
     s.onopen = () => {
       this.wait = 250;

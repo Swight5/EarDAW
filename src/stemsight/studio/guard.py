@@ -12,6 +12,8 @@ this computer too. So each request has to show that it comes from the studio's o
 from __future__ import annotations
 
 import json
+import os
+import re
 from collections.abc import MutableMapping
 from typing import Any
 
@@ -33,11 +35,22 @@ def headers_for(port: int) -> dict[str, str]:
     }
 
 
+def codespace(port: int) -> str | None:
+    """The one address under which GitHub Codespaces shows this port. GitHub asks for a login there, unless the owner makes the port public."""
+    name, domain = os.environ.get("CODESPACE_NAME", ""), os.environ.get("GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN", "")
+    if os.environ.get("CODESPACES") != "true" or not re.fullmatch(r"[a-z0-9-]+", name) or not re.fullmatch(r"[a-z0-9-]+(\.[a-z0-9-]+)+", domain):
+        return None
+    return f"{name}-{port}.{domain}"
+
+
 class Guard:
     def __init__(self, app: Asgi, port: int):
         self.app = app
         self.hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
         self.origins = {f"http://{h}" for h in self.hosts}
+        if outside := codespace(port):
+            self.hosts.add(outside)
+            self.origins.add(f"https://{outside}")
         self.headers = [(k.encode(), v.encode()) for k, v in headers_for(port).items()]
 
     def refusal(self, scope: MutableMapping[str, Any]) -> tuple[int, str] | None:
