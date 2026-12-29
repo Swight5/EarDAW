@@ -30,6 +30,8 @@ deep = [
 ]
 asr = ["faster-whisper>=1.2,<2"]  # brings PyAV along, see below
 asr-mlx = ["mlx-whisper>=0.4; sys_platform == 'darwin' and platform_machine == 'arm64'"]
+# Live dictation and wake phrases. Files need neither.
+live = ["sherpa-onnx>=2.0,<3", "sentencepiece>=0.2"]
 # For M4A and video where neither afconvert (every Mac has it) nor ffmpeg is installed. Not in core: PyAV is BSD, but
 # the FFmpeg inside its wheels includes the GPL libraries x264 and x265.
 media = ["av>=12"]
