@@ -137,10 +137,12 @@ def balance(
     namer: Namer,
     heard_in_mix: Sequence[Event] = (),
     is_musical: Callable[[float], bool] = lambda sec: False,
+    within: Span | None = None,
 ) -> tuple[np.ndarray, ResidualAudit]:
     """The residual and its audit. Adds an event to `events` for every significant leftover.
 
     `heard_in_mix` are events, such as speech over music in fast mode, whose sound is still spread over all stems.
+    With `within`, all of the audio is context, but the shares count only those samples.
     """
 
     def leftover(track: str, audio: np.ndarray, region: Region, reason: str) -> Event:
@@ -148,7 +150,8 @@ def balance(
 
     residual = compute_residual(mix, stems)
     test = null_test(mix, stems, residual)
-    shares = energy_shares(mix, stems, residual)
+    lo, hi = within or (0, mix.shape[1])
+    shares = energy_shares(mix[:, lo:hi], {k: v[:, lo:hi] for k, v in stems.items()}, residual[:, lo:hi])
 
     spread = covering(heard_in_mix)
     spans = {k: ring_out(x, [*covering(events[k]), *spread], clock.sr) for k, x in stems.items()}
@@ -156,12 +159,12 @@ def balance(
     known = _Known(stems, reported, {k: list(events[k]) for k in stems}, clock.sr)
     per_track, covered = [], 0.0
     for name, x in stems.items():
-        pct = event_coverage_pct(x, spans[name], clock.sr)
+        pct = event_coverage_pct(x[:, lo:hi], [(a - lo, b - lo) for a, b in spans[name]], clock.sr)
         covered += shares.per_stem_energy[name] * (pct or 0.0)
         leaked, new = 0.0, []
         for region in uncovered_regions(x, reported[name], clock.sr, mix):
             leaks, own = known.split(x, region, own=name)
-            leaked += sum(float(np.sum(x[:, a:b].astype(np.float64) ** 2)) for (a, b, _), _ in leaks)
+            leaked += sum(float(np.sum(x[:, max(a, lo) : min(b, hi)].astype(np.float64) ** 2)) for (a, b, _), _ in leaks if a < hi and b > lo)
             new += own
         energy = shares.per_stem_energy[name]
         per_track.append(

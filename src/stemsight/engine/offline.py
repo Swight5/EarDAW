@@ -20,12 +20,12 @@ from stemsight.dsp.drums import DrumHit, classify_drums
 from stemsight.dsp.effects import Effect, find_effects, take_out
 from stemsight.dsp.fx import fx_profile
 from stemsight.dsp.grid import BeatGrid
-from stemsight.dsp.harmony import Chord, find_chords, find_key
+from stemsight.dsp.harmony import Chord, find_chords, key_of, pitch_classes
 from stemsight.dsp.kit import find_foreign
 from stemsight.dsp.loudness import integrated_lufs, noise_floor_dbfs, rms_dbfs, true_peak_dbtp
 from stemsight.dsp.notes import Note, transcribe
 from stemsight.dsp.onsets import resample
-from stemsight.dsp.rhythm import BeatTrack, build_grid, track_beats_dsp, track_beats_neural
+from stemsight.dsp.rhythm import BeatTrack, beat_network, build_grid, track_beats_dsp, track_beats_neural
 from stemsight.dsp.structure import find_sections
 from stemsight.models import tagger
 from stemsight.models.basic_pitch import NoteActivity, note_activity
@@ -42,6 +42,7 @@ from stemsight.models.weights import (
 )
 from stemsight.plugins import AudioBuffer, PluginContext, PluginError, can_run
 from stemsight.plugins.base import Device
+from stemsight.plugins.pool import Pool
 from stemsight.plugins.registry import Registry, discover
 from stemsight.schema import (
     CaptureSource,
@@ -51,6 +52,7 @@ from stemsight.schema import (
     Key,
     Meta,
     Provenance,
+    ResidualAudit,
     Scene,
     Section,
     Severity,
@@ -177,8 +179,14 @@ def _window(spans: Sequence[tuple[float, float]], n: int, sr: int) -> np.ndarray
     return w
 
 
-class _Analyzer:
-    def __init__(self, mix: np.ndarray, sr: int, options: Options, registry: Registry, progress: Progress):
+class Analyzer:
+    """Works in three steps: `explore` hears what is there, `settle` puts it into lanes, and `account` balances the books.
+
+    A file is analysed in one piece by `run`. A live session does the steps itself for one window after the other.
+    """
+
+    def __init__(self, mix: np.ndarray, sr: int, options: Options, registry: Registry, progress: Progress = lambda stage, fraction: None, pool: Pool | None = None):
+        self.pool = pool or Pool()
         self.mix, self.sr, self.options, self.registry, self.progress = mix, sr, options, registry, progress
         self.mono, self.n = mix.mean(0), mix.shape[1]
         self.cache = options.cache_dir or default_cache()
@@ -187,8 +195,15 @@ class _Analyzer:
         self.diagnostics: list[Diagnostic] = []
         self.components: list[Component] = []
         self.lanes: dict[str, _Lane] = {}
-        self.events: dict[str, list[Event]] = {}
+        self.events: defaultdict[str, list[Event]]
         self.grid: BeatGrid | None = None
+        self.beats: BeatTrack | None = None
+        self.chroma = np.zeros((0, 12))  # pitch classes of the instruments, from which the key is read
+        self.notes: dict[str, list[Note]] = {}
+        self.hits: dict[str, list[DrumHit]] = {}
+        self.chords: list[Chord] = []
+        self.foreign: list[float] = []  # when a sound strikes that a separator took for a drum
+        self.events = defaultdict(list)
 
     def note(self, severity: Severity, code: str, stage: str, message: str, span: tuple[float, float] | None = None) -> None:
         a, b = (int(span[0] * self.sr), int(span[1] * self.sr)) if span else (None, None)
@@ -213,6 +228,7 @@ class _Analyzer:
         if len(inside) < 4:
             return None
         track.beats = track.beats[inside[0] : inside[-1] + 1]  # drop beats laid over talking before or after a song
+        self.beats = track
         return build_grid(track, self.n, self.sr)
 
     def _neural_beats(self) -> BeatTrack | None:
@@ -223,8 +239,9 @@ class _Analyzer:
         try:
             if is_offline() and not is_cached(weight, self.cache):
                 raise WeightError(f"{BEATS} is not downloaded and offline mode is on")
-            path = fetch(weight, self.cache, progress=lambda f: self.progress("downloading the beat tracker", f))
-            track = track_beats_neural(self.mono, self.sr, str(path), "cpu")
+            path = self.pool.value(BEATS, lambda: fetch(weight, self.cache, progress=lambda f: self.progress("downloading the beat tracker", f)))
+            network = self.pool.value("beat_this", lambda: beat_network(str(path)))
+            track = track_beats_neural(self.mono, self.sr, network)
         except Exception as e:  # a failed model must not cost the user the analysis
             self.note("warning", "BEATS_DSP", "beats", f"beat_this could not run ({type(e).__name__}: {e}); the simpler tracker was used")
             return None
@@ -234,7 +251,7 @@ class _Analyzer:
     def separate(self) -> None:
         plugins = _choose(self.registry, "separators", self.options.separator, _usual("separators", self.options))
         out = run_separation(
-            AudioBuffer(self.mix, self.sr), plugins, self.devices, self.cache, dict(self.ctx.config), lambda f: self.progress("separating", f)
+            AudioBuffer(self.mix, self.sr), plugins, self.devices, self.cache, dict(self.ctx.config), lambda f: self.progress("separating", f), self.pool
         )
         self.diagnostics += out.diagnostics
         self.ctx = PluginContext(out.device, self.cache, self.ctx.config)
@@ -269,7 +286,7 @@ class _Analyzer:
         vocals = [v.audio for v in self.by_role("vocals").values()]
         source = np.sum(vocals, axis=0) if vocals else self.mix
         self.used("silero_vad.onnx")
-        heard = hear_speech(AudioBuffer(source, self.sr), plugins, self.ctx, "vocals_stem" if vocals else "mix", self.options.language)
+        heard = hear_speech(AudioBuffer(source, self.sr), plugins, self.ctx, "vocals_stem" if vocals else "mix", self.options.language, self.pool)
         if not self.options.speech:
             heard.diagnostics = [d for d in heard.diagnostics if d.code != "SPEECH_NOT_TRANSCRIBED"]
         self.diagnostics += heard.diagnostics
@@ -335,19 +352,18 @@ class _Analyzer:
             self.used("nmp.onnx")
         return activity
 
-    def find_harmony(self, content: Content, activity: Mapping[str, NoteActivity]) -> Key | None:
+    def find_harmony(self, content: Content, activity: Mapping[str, NoteActivity]) -> None:
         harmony, bass = self.by_role("chords_harmony"), self.by_role("bass")
         acts = [activity[k] for k in (*harmony, *bass)]
         if not acts:
-            return None
+            return
         low = np.sum([v.audio.mean(0) for v in bass.values()], axis=0) if bass else None
         if harmony:
             x = np.sum([v.audio.mean(0) for v in harmony.values()], axis=0)
             act = activity[next(iter(harmony))] if len(harmony) == 1 else None
             chords = find_chords(x, self.sr, self.grid, bass=low, activity=act)
             self.chords = [c for c in chords if c.root is not None and content.is_musical((c.start + c.end) / 2)]
-        together = NoteActivity(acts[0].onset, np.max([a.note for a in acts], axis=0), acts[0].contour)
-        return find_key(self.mono, self.sr, together)
+        self.chroma = pitch_classes(NoteActivity(acts[0].onset, np.max([a.note for a in acts], axis=0), acts[0].contour))
 
     def find_drums(self, content: Content) -> None:
         steady = self.grid is not None and self.grid.bpm_confidence >= STEADY_ALONE
@@ -459,40 +475,47 @@ class _Analyzer:
 
     # -- the finished scene -------------------------------------------------------------------------
 
-    def run(self, source: CaptureSource) -> Analysis:
-        self.notes: dict[str, list[Note]] = {}
-        self.hits: dict[str, list[DrumHit]] = {}
-        self.chords: list[Chord] = []
-        self.foreign: list[float] = []  # when a sound strikes that a separator took for a drum
-        self.events = defaultdict(list)
+    def explore(self) -> None:
+        """What is in the recording, and which parts it separates into."""
         self.progress("listening", 0)
-        content = listen(self.mono, self.sr)
+        self.content = content = listen(self.mono, self.sr)
         self.used("panns_mobilenetv2.onnx")
         self.grid = self.find_beats(content)
-        clock = Clock(self.sr, self.n, self.grid)
+        self.clock = Clock(self.sr, self.n, self.grid)
         self.separate()
         self.progress("transcribing speech" if self.options.speech else "looking for voices", 0)
-        heard, has_stem = self.hear()
-        self.move_plain_sound(content, heard, has_stem)
+        self.heard, self.has_stem = self.hear()
+        self.move_plain_sound(content, self.heard, self.has_stem)
         self.drop_empty_lanes()
-        key = self.find_harmony(content, self.transcribe_notes(content, heard))
+        self.find_harmony(content, self.transcribe_notes(content, self.heard))
         self.find_drums(content)
+
+    def settle(self, namer: Namer) -> None:
+        """Every sound into its lane, and every finding into an event."""
+        self.lift_effects(self.content, self.heard, self.has_stem, namer, self.clock)
+        self.name_beds(self.content, self.clock)
+        self.spread = self.place_voices(self.content, self.heard, self.has_stem, self.clock)
+        self.split_melody()
+        self.drop_empty_lanes()
+        self.write_events(self.clock)
+
+    def account(self, namer: Namer, within: tuple[int, int] | None = None) -> tuple[np.ndarray, ResidualAudit]:
+        stems = {k: v.audio for k, v in self.lanes.items()}
+        return balance(self.mix, stems, self.events, self.clock, namer, self.spread, self.content.is_musical, within)
+
+    def run(self, source: CaptureSource) -> Analysis:
+        self.explore()
         with Namer(self.registry, self.ctx) as namer:
-            self.lift_effects(content, heard, has_stem, namer, clock)
-            self.name_beds(content, clock)
-            spread = self.place_voices(content, heard, has_stem, clock)
-            self.split_melody()
-            self.drop_empty_lanes()
-            self.write_events(clock)
+            self.settle(namer)
+            residual, audit = self.account(namer)
             stems = {k: v.audio for k, v in self.lanes.items()}
-            residual, audit = balance(self.mix, stems, self.events, clock, namer, spread, content.is_musical)
             tracks = self.build_tracks({**stems, "residual": residual}, namer)
         self.diagnostics += namer.diagnostics
         scene = Scene(
             project_id=_project_id(source.name, self.mix),
-            meta=self.meta(source, key),
+            meta=self.meta(source, key_of(self.chroma) if self.n >= self.sr else None),
             beat_grid=self.grid.to_schema() if self.grid else [],
-            timeline_sections=self.sections(content, clock),
+            timeline_sections=self.sections(self.content, self.clock),
             tracks=tracks,
             residual_audit=audit,
             provenance=Provenance(app_version=stemsight.__version__, device=self.ctx.device, quality=self.options.quality, components=self.components),
@@ -576,5 +599,5 @@ def analyze_audio(
 ) -> Analysis:
     """Analyse (channels, frames) float32 audio."""
     mix = np.ascontiguousarray(mix, np.float32)
-    analyzer = _Analyzer(mix, sample_rate, options or Options(), registry or discover(), progress or (lambda stage, fraction: None))
+    analyzer = Analyzer(mix, sample_rate, options or Options(), registry or discover(), progress or (lambda stage, fraction: None))
     return analyzer.run(source or CaptureSource(kind="file", name="audio.wav"))

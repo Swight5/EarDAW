@@ -20,6 +20,7 @@ from stemsight.plugins import (
     TranscriptSegment,
     WordSpan,
 )
+from stemsight.plugins.pool import Pool
 from stemsight.schema import Diagnostic, Severity, SpeechEvent, Word, event_id
 
 from .content import Content, listen
@@ -77,28 +78,20 @@ def voice_spans(x: np.ndarray, sr: int, probability: np.ndarray, content: Conten
     return [(int(a * HOP_SEC * sr), min(len(x), int(b * HOP_SEC * sr))) for a, b in runs(mask, max_gap=int(0.6 / HOP_SEC))]
 
 
-def _transcribe(audio: AudioBuffer, spans: list[tuple[int, int]], plugins: Sequence[type[TranscriberPlugin]], ctx: PluginContext, language: str | None, out: Heard) -> Sequence[TranscriptSegment]:
+def _transcribe(audio: AudioBuffer, spans: list[tuple[int, int]], plugins: Sequence[type[TranscriberPlugin]], ctx: PluginContext, language: str | None, out: Heard, pool: Pool) -> Sequence[TranscriptSegment]:
     for cls in plugins:
-        plugin = None
         try:
             ready = cls.availability(ctx)
             if not ready.ok:
                 raise PluginUnavailable(ready.reason or "not available")
-            plugin = cls()
-            plugin.open(ctx)
-            result = list(plugin.transcribe(audio, spans, ctx, language))
-            out.plugin, out.model_name = cls, plugin.model_name
+            with pool.use(cls, ctx, lambda text: out.note("warning", "PLUGIN_CLOSE_FAILED", text)) as plugin:
+                result = list(plugin.transcribe(audio, spans, ctx, language))
+                out.plugin, out.model_name = cls, plugin.model_name
             return result
         except PluginUnavailable as e:
             out.note("info", "ASR_UNAVAILABLE", f"{cls.id}: {e}")
         except Exception as e:  # third-party code may fail in any way
             out.note("warning", "ASR_FAILED", f"{cls.id} crashed: {type(e).__name__}: {e}")
-        finally:
-            if plugin is not None:
-                try:
-                    plugin.close()
-                except Exception as e:
-                    out.note("warning", "PLUGIN_CLOSE_FAILED", f"{cls.id}: {type(e).__name__}: {e}")
     for span in spans:
         out.note("warning", "SPEECH_NOT_TRANSCRIBED", "a voice was found here, but no speech recognizer could run", span)
     return []
@@ -166,7 +159,7 @@ def _align(words: Sequence[tuple[float, float]], islands: Sequence[tuple[float, 
     return out[::-1]
 
 
-def hear_speech(audio: AudioBuffer, plugins: Sequence[type[TranscriberPlugin]], ctx: PluginContext, source: Source, language: str | None = None) -> Heard:
+def hear_speech(audio: AudioBuffer, plugins: Sequence[type[TranscriberPlugin]], ctx: PluginContext, source: Source, language: str | None = None, pool: Pool | None = None) -> Heard:
     """Speech events for `audio`, with samples counted from its first sample."""
     out = Heard()
     x, sr = audio.samples.mean(0), audio.sample_rate
@@ -178,7 +171,7 @@ def hear_speech(audio: AudioBuffer, plugins: Sequence[type[TranscriberPlugin]], 
         return out
     level = _levels(x, sr)
     dropped = 0
-    for segment in _transcribe(audio, out.voice_spans, plugins, ctx, language, out):
+    for segment in _transcribe(audio, out.voice_spans, plugins, ctx, language, out, pool or Pool()):
         placed = _place_words(segment.words, level, sr)
         good = []
         for item in placed:

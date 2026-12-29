@@ -18,6 +18,7 @@ from stemsight.plugins import (
     SeparatorPlugin,
 )
 from stemsight.plugins.base import Device
+from stemsight.plugins.pool import Pool
 from stemsight.schema import Diagnostic, Severity
 
 SEGMENT_SCALES = (1.0, 0.5, 0.25)
@@ -58,9 +59,10 @@ def run_separation(
     cache_dir: Path,
     config: Mapping[str, object] | None = None,
     progress: Callable[[float], None] = lambda _: None,
+    pool: Pool | None = None,
 ) -> SeparationOutcome:
     """Try plugins in order. On memory errors: smaller segments, then the next device, then the next plugin."""
-    out = SeparationOutcome()
+    out, pool = SeparationOutcome(), pool or Pool()
 
     def note(severity: Severity, code: str, message: str) -> None:
         out.diagnostics.append(Diagnostic(severity=severity, code=code, stage="separation", message=message))
@@ -72,14 +74,12 @@ def run_separation(
     for cls in plugins:
         for device, scale in product(devices, SEGMENT_SCALES):
             ctx = PluginContext(device=device, cache_dir=cache_dir, config={**(config or {}), "segment_scale": scale}, progress=progress)
-            plugin: SeparatorPlugin | None = None
             try:
                 ready = cls.availability(ctx)
                 if not ready.ok:
                     raise PluginUnavailable(ready.reason or "not available")
-                plugin = cls()
-                plugin.open(ctx)
-                stems = check_stems(cls, plugin.separate(safe_mix, ctx), mix)
+                with pool.use(cls, ctx, lambda text: note("warning", "PLUGIN_CLOSE_FAILED", text)) as plugin:
+                    stems = check_stems(cls, plugin.separate(safe_mix, ctx), mix)
             except (ResourceExhausted, MemoryError) as e:
                 note("warning", "SEPARATOR_OOM", f"{cls.id} ran out of memory on {device} at segment scale {scale}: {e}")
                 continue
@@ -92,18 +92,8 @@ def run_separation(
             except Exception as e:  # third-party code may fail in any way
                 note("error", "SEPARATOR_FAILED", f"{cls.id} crashed: {type(e).__name__}: {e}")
                 break
-            finally:
-                if plugin is not None:
-                    _close(plugin, note)
             out.stems, out.plugin_id, out.plugin, out.device = stems, cls.id, cls, device
             out.roles = {name: cls.stem_roles[name] for name in stems}
             return out
     note("error", "NO_SEPARATION", "no separator succeeded; the whole mix is kept in the residual track")
     return out
-
-
-def _close(plugin: SeparatorPlugin, note: Callable[[Severity, str, str], None]) -> None:
-    try:
-        plugin.close()
-    except Exception as e:
-        note("warning", "PLUGIN_CLOSE_FAILED", f"{plugin.id}: {type(e).__name__}: {e}")

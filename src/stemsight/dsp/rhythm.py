@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 import librosa
@@ -222,14 +223,18 @@ def regular_beats(marks: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return np.array(beats), np.array(filled)
 
 
-def track_beats_neural(x: np.ndarray, sr: int, checkpoint: str, device: str = "cpu") -> BeatTrack | None:
-    """beat_this (Foscarin et al., 2024). Its 20 ms steps are sharpened to the real attacks."""
+def beat_network(checkpoint: str, device: str = "cpu") -> Callable[[np.ndarray, int], tuple[np.ndarray, np.ndarray]]:
     from beat_this.inference import Audio2Beats
 
+    return Audio2Beats(checkpoint_path=checkpoint, device=device, dbn=False)
+
+
+def track_beats_neural(x: np.ndarray, sr: int, network: Callable[[np.ndarray, int], tuple[np.ndarray, np.ndarray]]) -> BeatTrack | None:
+    """beat_this (Foscarin et al., 2024). Its 20 ms steps are sharpened to the real attacks."""
     y = resample(x, sr)
     if len(y) < 2 * RATE or not np.any(y):
         return None
-    beats, downs = Audio2Beats(checkpoint_path=checkpoint, device=device, dbn=False)(y, RATE)
+    beats, downs = network(y, RATE)
     beats, downs = np.asarray(beats, float), np.asarray(downs, float)
     if len(beats) < 4:
         return None

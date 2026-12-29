@@ -156,8 +156,16 @@ def find_key(x: np.ndarray, sr: int, activity: NoteActivity | None = None) -> Ke
     """Best-matching major or minor key, or None when nothing tonal is sounding."""
     if len(x) < sr:
         return None
-    chroma = _fold((activity or note_activity(resample(x, sr))).note)
-    if np.mean(chroma.max(1) > 0.4) < 0.1:
+    return key_of(pitch_classes(activity or note_activity(resample(x, sr))))
+
+
+def pitch_classes(activity: NoteActivity) -> np.ndarray:
+    """(frames, 12)"""
+    return _fold(activity.note)
+
+
+def key_of(chroma: np.ndarray) -> Key | None:
+    if not len(chroma) or np.mean(chroma.max(1) > 0.4) < 0.1:
         return None
     total = chroma.sum(0)
     fits = []

@@ -5,7 +5,14 @@ import numpy as np
 import pytest
 
 from stemsight.dsp.grid import BeatGrid
-from stemsight.dsp.rhythm import BeatTrack, build_grid, regular_beats, track_beats_dsp, track_beats_neural
+from stemsight.dsp.rhythm import (
+    BeatTrack,
+    beat_network,
+    build_grid,
+    regular_beats,
+    track_beats_dsp,
+    track_beats_neural,
+)
 from tests.synth.audio import SR, chord_progression, click_track, drum_loop
 
 BPMS = [60, 66.7, 75, 90, 100, 120, 128, 140, 160, 174, 180]
@@ -213,7 +220,7 @@ class TestTidyingTheBeatsOfANetwork:
         fake = types.SimpleNamespace(Audio2Beats=lambda **_: lambda y, sr: (marked, truth[::4]))
         monkeypatch.setitem(sys.modules, "beat_this", types.ModuleType("beat_this"))
         monkeypatch.setitem(sys.modules, "beat_this.inference", fake)
-        grid = build_grid(track_beats_neural(x, SR, "any.ckpt"), len(x), SR)
+        grid = build_grid(track_beats_neural(x, SR, beat_network("any.ckpt")), len(x), SR)
         assert np.ptp(grid.local_bpm) < 1 and grid.numerator == 4
         assert [n for n in np.bincount(grid.bar_numbers)[2:-1]] == [4] * (grid.bar_numbers[-1] - 2)
 

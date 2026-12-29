@@ -110,3 +110,26 @@ def test_what_is_left_of_a_reported_sound_in_another_stem_points_to_it(namer):
     events["sfx_foley"] = [unclassified_event(CLOCK, "sfx_foley", 5.2, 5.5, "low_confidence", -25, 3000, [])]
     balance(sum(stems.values()), stems, events, CLOCK, namer)
     assert {e.type for e in events["drums"]} == {"drum_hit"}
+
+
+def test_the_books_of_two_halves_add_up_to_those_of_the_whole(namer):
+    """Live windows overlap, and each accounts only for the part that it settles."""
+    from copy import deepcopy
+
+    stems, events = lanes()
+    extra = np.zeros(SEC * SR)
+    place(extra, noise_burst(0.3, 0.05), 1.2)
+    place(extra, noise_burst(0.3, 0.05), 4.2)
+    stems["drums"] = stems["drums"] + stereo(extra)
+    mix = np.sum(list(stems.values()), axis=0)
+    cut = 3 * SR
+
+    def explained(within=None):
+        a, b = within or (0, SEC * SR)
+        _, audit = balance(mix, stems, deepcopy(events), CLOCK, namer, within=within)
+        return {t.track: t.event_coverage_pct / 100 * float(np.sum(stems[t.track][:, a:b].astype(float) ** 2)) for t in audit.per_track}
+
+    whole, left, right = explained(), explained((0, cut)), explained((cut, SEC * SR))
+    for name, value in whole.items():
+        assert left[name] + right[name] == pytest.approx(value, rel=1e-6)
+    assert left["drums"] != pytest.approx(whole["drums"], rel=0.1)
