@@ -1,6 +1,6 @@
 """Measures how accurate and how fast StemSight is. The tables in docs/MEASUREMENTS.md come from here.
 
-    uv run python tools/measure.py PART...        parts: beats drums rooms songs planted speech passes live real
+    uv run python tools/measure.py PART...        parts: beats drums rooms songs planted demo speech passes live real
 
 All parts but `real` use sound that is made here, so the right answer is known. `real` downloads three Creative Commons
 songs, 5 MB in all, through librosa. Parts that use `deep` need its models: run `stemsight analyze` with `--quality deep` once.
@@ -161,6 +161,43 @@ def planted() -> None:
     table(*rows)
 
 
+def _demo(quality: str) -> tuple[object, ...]:
+    from stemsight.audit.critique import critique
+    from stemsight.demo import build
+
+    warnings.simplefilter("ignore")
+    played = build()
+    heard = _analyze(played.mix, quality, speech=True)
+
+    def events(a: Any, *types: str) -> list[Any]:
+        return [e for t in a.scene.tracks for e in t.events if e.type in types]
+
+    def chords(a: Any) -> list[str]:
+        middles = [(bar + 0.5) * 4 * 60 / 104 for bar in range(24)]
+        return [next((c.symbol for c in events(a, "chord") if c.start_sec <= m < c.end_sec), "") for m in middles]
+
+    def score(d: str) -> str:
+        h, p = ([(e.start_sec, d) for e in events(a, "drum_hit") if e.drum.startswith(d)] for a in (heard, played))
+        return f"{f1(h, p):.2f}"
+
+    bass = [[(e.start_sec, e.midi_pitch) for t in a.scene.tracks if t.name == "bass" for e in t.events if e.type == "note"] for a in (heard, played)]
+    extra, reported = events(played, "sfx", "unclassified"), events(heard, "sfx", "unclassified")
+    found = [e for e in extra if any(abs(e.start_sec - r.start_sec) <= 0.05 for r in reported)]
+    faults = [f"{f.check}, from {f.start_sec:.1f} to {f.end_sec:.1f} s" for f in critique(heard.scene, heard.mix, heard.audio).findings]
+    words = [" ".join(e.text for e in events(a, "speech")) for a in (played, heard)]
+    wrong, of = _word_errors(*words)
+    return (
+        quality, f"{heard.scene.meta.bpm:.1f}", f"{sum(a == b for a, b in zip(chords(heard), chords(played), strict=True))} of 24", score("kick"), score("snare"), score("hihat"),
+        f"{f1(*bass):.2f}", f"{wrong} of {of}", f"{len(found)} of {len(extra)}", "; ".join(faults) or "none",
+    )  # fmt: skip
+
+
+def demo() -> None:
+    """The song of `stemsight demo`, analyzed from its mix alone, against what was played. The bass is moved to the kick from 27.7 to 46.2 s."""
+    with ProcessPoolExecutor(len(MODES)) as pool:
+        table(("Mode", "BPM (104)", "Chords right", "Kick F1", "Snare F1", "Hi-hat F1", "Bass notes F1", "Words wrong", "Effects reported", "Mix faults"), *pool.map(_demo, MODES))
+
+
 def _word_errors(truth: str, heard: str) -> tuple[int, int]:
     a, b = (re.sub(r"[^a-z0-9 ]", "", re.sub(r"[-\s]+", " ", t.lower())).split() for t in (truth, heard))
     d = np.arange(len(b) + 1)
@@ -311,7 +348,7 @@ def real() -> None:
     table(*rows)
 
 
-PARTS = {f.__name__: f for f in (beats, drums, rooms, songs, planted, speech, passes, live, real)}
+PARTS = {f.__name__: f for f in (beats, drums, rooms, songs, planted, demo, speech, passes, live, real)}
 
 if __name__ == "__main__":
     warnings.simplefilter("ignore")

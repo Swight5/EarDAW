@@ -3,7 +3,7 @@
 How accurate and how fast StemSight is, and what nobody has measured yet. Every table comes from one command:
 
 ```bash
-uv run python tools/measure.py beats drums rooms songs planted speech passes live real
+uv run python tools/measure.py beats drums rooms songs planted demo speech passes live real
 ```
 
 Measured on 2026-12-27, and live listening on 2026-12-29, with version 0.1.0.dev0 on a Mac with an Apple M6, 12 cores
@@ -77,6 +77,24 @@ One sound that no instrument makes, mixed into such a song at 6.8 s. The questio
 - `fast` always has a residual of 0%, since its filters give every sound to some stem. There, only the comparison of tracks and events
   ([step 2](ARCHITECTURE.md#step-2-the-events-explain-the-tracks)) finds unknown sounds.
 - A negative residual means that the stems together are slightly louder than the mix.
+
+### The demo, heard from its mix alone
+
+The project of `stemsight demo` holds what the program played, so it is right by definition. This is what an analysis finds in the same song,
+`demo.wav`, without knowing the answers. It has more going on at once than the songs above, and that shows.
+
+| Mode | BPM (104) | Chords right | Kick F1 | Snare F1 | Hi-hat F1 | Bass notes F1 | Words wrong | Effects reported | Mix faults |
+|---|---|---|---|---|---|---|---|---|---|
+| fast | 104.0 | 21 of 24 | 0.86 | 0.58 | 0.98 | 0.32 | 6 of 11 | 1 of 4 | masking, from 34.6 to 36.5 s; masking, from 43.8 to 45.8 s |
+| deep | 104.0 | 22 of 24 | 1.00 | 0.64 | 0.99 | 0.72 | 5 of 11 | 0 of 4 | masking, from 27.7 to 29.6 s; masking, from 32.3 to 45.8 s |
+
+- **The planted mix fault is found.** The bass sits on the kick from 27.7 to 46.2 s. `deep` reports most of that time, `fast` only two short parts.
+- **The wrong chords have the right name and a wrong bass note,** for example G/D instead of G.
+- **Half of the snares are missing.** In the chorus, each one falls on a kick, and only the kick is reported.
+- **Quiet effects under loud music get lost in the stems.** A whoosh, a boom and a bell at -35 to -40 dBFS were not reported by `deep`. The sound that
+  nothing should explain, at -26 dBFS, was taken for snare hits. Its energy is in the drum stem, so the sum is still right, but the name is wrong.
+  The one that `fast` reports has no name and lies in the bass, so it may be luck.
+- **The robot voice is hard to understand.** "Can you hear me" was heard as "can you feel me".
 
 ### Speech
 

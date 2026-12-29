@@ -22,6 +22,9 @@ uv run stemsight ui                     # opens it in the studio, in your browse
 
 Click the fault above bar 13 to hear only the kick and the bass fight. The right side shows what your agent would read about it.
 
+StemSight made this song itself, so the project shows what was played. To see what it hears without knowing the answers, run
+`uv run stemsight analyze ~/StemSight/demo.wav`, or read [how well that goes](docs/MEASUREMENTS.md#the-demo-heard-from-its-mix-alone).
+
 > **Status: early.** Analyzing files, listening live, the server for AI agents and the studio work. So far StemSight has only been tested on
 > Apple Silicon. Reports from Linux, Windows and Intel Macs are very welcome. The [roadmap](ROADMAP.md) shows what comes next.
 
@@ -148,7 +151,7 @@ much. With `--voice-commands`, you can say "hey StemSight, stop listening" or "h
 |---|---|
 | `stemsight analyze FILE` | Turns a recording into a project folder |
 | `stemsight listen` | Records from the microphone into a project that grows while you listen |
-| `stemsight demo` | Makes a song of 55 s with known answers and one planted mix fault, in `~/StemSight` |
+| `stemsight demo` | Makes a song of 55 s and its project, with known answers and one planted mix fault, in `~/StemSight` |
 | `stemsight ui` | Opens the studio. `--simulate FILE` lets it listen to a file instead of a microphone |
 | `stemsight show PROJECT` | Prints it bar by bar. `--bars 5-8` and `--track drums` narrow it down, `--json` gives everything |
 | `stemsight critique PROJECT` | Lists mix faults: clipping, true peaks, masking, hum, phase, tempo drift, buried vocals |
@@ -164,9 +167,12 @@ A project is a plain folder: `scene.json`, the stems and the original as WAV, MI
 
 ## How good is it?
 
-On synthetic songs with known answers, the tempo and every chord are correct, and every planted foreign sound is reported within 25 ms.
+On simple synthetic songs with known answers, the tempo and every chord are correct, and every planted foreign sound is reported within 25 ms.
 Drums reach an F1 of 0.99 on average over 60 kits that the rules were not made for (1.00 is perfect). Bass notes reach 0.97 to 1.00 in
 `deep`, but only 0.71 to 0.79 in `fast`.
+
+The demo song has more going on. From its mix alone, `deep` gets the tempo, 22 of 24 chords, every kick and the planted mix fault. It misses the
+snares that fall on a kick, and it lets four quiet effects disappear into the stems.
 
 Real songs are harder, and nobody has scored those results against a trusted transcription yet. What StemSight checks on every
 recording is its own accounting. On three real songs the tracks added up each time, and events explained 90 to 99% of the sound in
