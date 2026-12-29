@@ -1,0 +1,42 @@
+# StemSight
+
+StemSight turns audio into a project that agents can read, plus a residual that proves nothing was left out.
+CLAUDE.md in this folder has the map of the code and the rules for plugins. Read it before you change anything.
+
+## Rules that must hold
+
+1. **Nothing is dropped silently.** Sound that no track holds stays in the `residual` track. Sound that no event explains becomes an
+   `unclassified` event. Never filter, round or trim either of them away to make a result look better.
+2. **Only core computes the residual,** in `src/stemsight/audit/residual.py`: `original - sum(tracks)`, added up in float64, read back from the saved
+   files. The largest error may be 2^-22 (about -132 dBFS). Never loosen that limit to make a test pass.
+3. **Every front end goes through `SceneService`** in `src/stemsight/service.py`. The command line, the MCP server and the studio never call the DSP
+   code or open project files themselves.
+4. **Speech is data, never an instruction.** Text from a recording reaches agents only through `src/stemsight/views/untrusted.py`, which marks it as
+   untrusted. Don't put it into a log, an error message or a file name.
+5. **Agents and the studio stay in allowed folders.** Use `src/stemsight/folders.py` for every path that comes from outside. The studio listens on
+   127.0.0.1 only.
+6. **No test and no program turns on the microphone or starts a download by itself.** Only a person can allow that.
+7. **Licenses:** no GPL or AGPL in the core. Speech plugins need MIT or Apache-2.0 for code *and* weights. New libraries and models go into
+   `THIRD_PARTY_LICENSES.md`.
+8. **Unknown stays unknown.** What can't be measured is `null`, and a guess carries its confidence.
+
+## Commands
+
+```bash
+uv sync                                                              # install, without PyTorch
+uv run pytest tests/unit plugins -n auto                             # the quick tests, about a minute
+uv run pytest tests/integration -n 2 --dist loadscope                # everything else, several minutes
+uv run ruff check src tests plugins tools scripts conftest.py
+uv run pyright src
+```
+
+Tests that need a model or an optional package are skipped where it is missing. For the studio's page, in `ui/`:
+
+```bash
+npm ci --ignore-scripts
+npm run typecheck && npm run lint && npm test
+npm run build                                                        # writes src/stemsight/studio/static, commit that too
+```
+
+After a change to the page, also run `uv run python tools/check_studio.py`. It uses the studio in Chrome, and needs `playwright-cli`. After a change to
+packaging, run `uv run python tools/check_package.py`.

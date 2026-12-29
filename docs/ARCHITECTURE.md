@@ -7,8 +7,7 @@ This page explains how it works, why it works that way, and what comes next. It 
 Phase 0 and its addendum, brought up to date with what was built. [Section 14](#14-where-the-build-differs-from-the-approved-plan)
 lists every difference and its reason.
 
-**Status:** Phases 1 to 4 are built: files, listening live, agents and the studio. Everything marked *Phase 5* or *Phase 6* is an approved
-plan and does not exist yet.
+**Status:** Everything described here is built: files, listening live, agents and the studio. [ROADMAP.md](../ROADMAP.md) says what comes next.
 
 | If you want | Read |
 |---|---|
@@ -695,7 +694,8 @@ wrong usage or when models are missing and nobody is there to ask.
 
 **Who may ask.** The server listens on 127.0.0.1. It refuses any other `Host` name, so that a website cannot reach it under a name of
 its own, and any WebSocket or `POST` whose `Origin` is not its own page. Every `POST` also needs the header `X-StemSight`. Projects have IDs, never
-paths, and the [folder rules for agents](#what-an-agent-may-not-do) hold here too. The page may load nothing from elsewhere.
+paths, and the [folder rules for agents](#what-an-agent-may-not-do) hold here too. The page may load nothing from elsewhere. In a GitHub codespace,
+one more address counts as its own: the forwarded port of that same codespace, where GitHub asks for a login unless its owner makes the port public.
 
 **Playing.** All tracks play together from pieces of one second, each fetched by range and started on its exact sample, so that together they
 are the recording again. Solo and mute open and close a track within a few milliseconds. A jump or a loop fades from one place to the
@@ -883,7 +883,7 @@ math. It does not prove accuracy on real music, which [MEASUREMENTS.md](MEASUREM
 | Saving | A crash leaves no half-written project, and changed files are noticed | `test_bundle.py`, `test_save.py` |
 | Licenses | No GPL in core, every model listed with its license | `test_licenses.py` |
 | Privacy | No file names the home folder of whoever made it | `test_privacy.py` |
-| The studio is for its owner only | Other hosts, other origins, requests without its header, paths and links to the outside are refused | `test_studio.py` |
+| The studio is for its owner only | Other hosts, other origins, requests without its header, paths and links to the outside are refused. In a codespace, only its own address is added | `test_studio.py`, `test_guard.py` |
 | Parts of a sound are exact | Any byte range of any track equals that part of the whole file | `test_studio.py`, `test_stream.py` |
 | Search understands what it says it does | Each kind of question finds the right events of a known song | `test_search.py` |
 | The demo keeps its promises | Same song every time, every event found, one planted fault and no other | `test_demo.py` |
@@ -931,7 +931,7 @@ Nothing that was approved was taken out of either.
 
 ## 15. Roadmap
 
-All six phases are approved and active. Each one ends with a report and waits for review before the next begins.
+The first version was built in four steps. Each one ended with a report and a review before the next began.
 
 ### Phase 1: Core (built)
 
@@ -953,34 +953,4 @@ and the Earshot bridge.
 [The studio](#the-studio) with its timeline, the agent's view, meters, search and hold-`D`, four more exporters, `stemsight demo`, and a package
 that needs neither Node nor a download to show all of it.
 
-### Phase 5: GitHub
-
-- Codespaces, `CLAUDE.md`, `.cursorrules`, `CONTRIBUTING.md`, `MAINTAINERS.md` with an answer to every pull request within 24 hours,
-  CI, issue templates, `ROADMAP.md`, Discussions, and a release workflow
-- 15 to 20 `good first issue` tickets with exact file paths, and Claude credited in commits and `.all-contributorsrc`
-- Topics: `hacktoberfest`, `good-first-issue`, `open-source`, `mcp`, `audio-ai`, `daw`, `claude`
-- README with the demo GIF, a diagram and a three-command quick start
-- `gh auth login --web` opens in Chrome. The owner enters the code and authorizes it
-- 3 hook storyboards, 3 short posts and community copy, for review
-- A preview of the repository, then the owner's "go", then `v0.1.0`
-
-### Phase 6: Launch
-
-- `/brag` with the HyperFrames skills: a 16:9 hero video of 30 to 45 s, a 9:16 reel and a 10 s GIF for the README
-- Sound: film effects from Earshot and a real stem solo from StemSight, at −14 LUFS
-- A preview of videos and texts, then the owner's "go"
-- The approved posts are typed into the composers of X, Threads and Instagram in Chrome, with the video attached. It stops at each finished
-  draft, and **the owner clicks Post**. Nothing social is ever published from CI
-- Instagram does not make links in captions clickable, so the link also belongs in the profile. Hacktoberfest next runs in October 2027
-
-### Skills used along the way
-
-| Phase | Skills |
-|---|---|
-| All | superpowers: writing-plans, test-driven-development, systematic-debugging, verification-before-completion |
-| 1 | api-and-interface-design, documentation-and-adrs, dependency-doctor |
-| 2 | performance-optimization, observability-and-instrumentation |
-| 3 | security-and-hardening, engineering:testing-strategy, code-review |
-| 4 | top-design (lead), impeccable, frontend-ui-engineering, gsap-core, dataviz, accessibility, playwright-cli |
-| 5 | ci-cd-and-automation, git-workflow-and-versioning, first-reader, limora-unslop, design:ux-copy, Claude in Chrome |
-| 6 | brag (lead), hyperframes, hyperframes-cli, hyperframes-registry, motion-doctrine, cut-the-curve, seam-craft, oversized-cursor, captions-overlay, media-use, watch; optional shots: glass-shard-title, wireframe-portal-title, orbit-card |
+What comes next is in [ROADMAP.md](../ROADMAP.md).
