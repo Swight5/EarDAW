@@ -22,10 +22,11 @@ def said(text, voice):
         CACHE.mkdir(parents=True, exist_ok=True)
         subprocess.run(["say", "-v", voice, "--file-format=WAVE", "--data-format=LEI16@16000", "-o", str(path), text], check=True, timeout=60)
     x = sf.read(path, dtype="float32")[0]
-    return np.concatenate([np.zeros(8000, np.float32), x, np.zeros(16000, np.float32)])
+    return np.concatenate([x, np.zeros(10000, np.float32)])
 
 
 def times(wake, x):
+    wake.begin()
     return [round(a / 16000, 1) for a in range(0, len(x), 1600) if wake.accept(x[a : a + 1600])]
 
 

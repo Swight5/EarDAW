@@ -127,14 +127,14 @@ def _level(x: np.ndarray) -> float:
     return -120.0 if level is None else level
 
 
-def _choose(registry: Registry, kind: str, wanted: str | None, usual: Sequence[str]) -> list[Any]:
+def choose(registry: Registry, kind: str, wanted: str | None, usual: Sequence[str]) -> list[Any]:
     """The requested plugin first, then the usual ones that are installed."""
     chosen = [registry.get(kind, wanted)] if wanted else []
     known = {e.id for e in registry.list(kind)}
     return chosen + [registry.get(kind, name) for name in usual if name in known and name != wanted]
 
 
-def _usual(kind: str, options: Options) -> list[str]:
+def usual_plugins(kind: str, options: Options) -> list[str]:
     """The plugins tried for this quality, best first."""
     deep = options.quality == "deep"
     if kind == "separators":
@@ -148,7 +148,7 @@ def missing_weights(options: Options, registry: Registry) -> list[Weight]:
     ctx = PluginContext("cpu", cache, {"quality": options.quality, **options.config})
     needed: list[Weight] = []
     for kind, wanted, on in (("separators", options.separator, True), ("asr_dictation", options.transcriber, options.speech)):
-        ready = (p for p in _choose(registry, kind, wanted, _usual(kind, options)) if can_run(p, ctx).ok) if on else iter(())
+        ready = (p for p in choose(registry, kind, wanted, usual_plugins(kind, options)) if can_run(p, ctx).ok) if on else iter(())
         if first := next(ready, None):
             try:
                 needed += first.downloads(ctx)
@@ -249,7 +249,7 @@ class Analyzer:
         return track
 
     def separate(self) -> None:
-        plugins = _choose(self.registry, "separators", self.options.separator, _usual("separators", self.options))
+        plugins = choose(self.registry, "separators", self.options.separator, usual_plugins("separators", self.options))
         out = run_separation(
             AudioBuffer(self.mix, self.sr), plugins, self.devices, self.cache, dict(self.ctx.config), lambda f: self.progress("separating", f), self.pool
         )
@@ -282,7 +282,7 @@ class Analyzer:
 
     def hear(self) -> tuple[Heard, bool]:
         """(what was said, whether it came from a vocal stem)."""
-        plugins = _choose(self.registry, "asr_dictation", self.options.transcriber, _usual("asr_dictation", self.options)) if self.options.speech else []
+        plugins = choose(self.registry, "asr_dictation", self.options.transcriber, usual_plugins("asr_dictation", self.options)) if self.options.speech else []
         vocals = [v.audio for v in self.by_role("vocals").values()]
         source = np.sum(vocals, axis=0) if vocals else self.mix
         self.used("silero_vad.onnx")

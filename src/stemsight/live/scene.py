@@ -42,6 +42,7 @@ from stemsight.schema import (
     ResidualAudit,
     ResidualRegion,
     Scene,
+    Section,
     SpeechEvent,
     StemMethod,
     Track,
@@ -146,6 +147,8 @@ class LiveScene:
         self._chroma = np.zeros((0, 12))
         self._used: set[str] = set()
         self._renamed: dict[str, str] = {}  # a draft that goes on after its first part was replaced has a new id
+        self.facts: dict[str, dict[str, Any]] = {}  # the same, for each track
+        self.sections: list[Section] = []
         self._lock = threading.RLock()
         self._saved: tuple[int, int, int] | None = None
 
@@ -189,8 +192,15 @@ class LiveScene:
 
     def note(self, d: Diagnostic) -> None:
         with self._lock:
-            if d not in self.diagnostics:
-                self.diagnostics.append(d)
+            for i, old in enumerate(self.diagnostics):
+                if (old.code, old.message) == (d.code, d.message):
+                    if old.start_sample is None or d.start_sample is None:
+                        return
+                    if d.start_sample <= (old.end_sample or 0) and old.start_sample <= (d.end_sample or 0):  # windows overlap, and so do their notes
+                        ends = max(old.end_sample or 0, d.end_sample or 0)
+                        self.diagnostics[i] = old.model_copy(update={"start_sample": min(old.start_sample, d.start_sample), "end_sample": ends})
+                        return
+            self.diagnostics.append(d)
 
     def _new_id(self, *parts: object) -> str:
         i, k = event_id(*parts), 0
@@ -427,6 +437,24 @@ class LiveScene:
             self.key = key
         return out
 
+    def finish(self, meta: dict[str, Any], facts: dict[str, dict[str, Any]], sections: list[Section]) -> None:
+        """Lock the project for good, with what was measured over the whole recording."""
+        with self._lock:
+            assert self.locked == self.original.frames, "there is sound that no window has settled"
+            assert all(e.status == "locked" for _, e in self.events.values()), "an event was left open"
+            self.more, self.facts, self.sections, self.status = meta, facts, sections, "locked"
+            told = {"measured": sorted(meta), "tracks": sorted(facts), "sections": len(sections)}
+            self._publish(self.events, {}, more=[
+                {"op": "update", "path": "/meta", "target_id": None, "before": None, "after": told, "reason": "whole_recording_measured"},
+                {"op": "lock", "path": "/", "target_id": None, "before": None, "after": {"locked_until_sample": self.locked}, "reason": "recording_finished"},
+            ])  # fmt: skip
+
+    def audio(self, name: str) -> np.ndarray:
+        """The settled part of a track, from the disk."""
+        spool = self._residual if name == "residual" else self.lanes[name].spool
+        assert spool
+        return spool.read(0, spool.frames)
+
     # -- the scene as it is now ----------------------------------------------------------------------
 
     def _audit(self, n: int) -> ResidualAudit:
@@ -473,7 +501,7 @@ class LiveScene:
             has_audio = lane is not None or (name == "residual" and self._residual is not None)
             role: Any = lane.role if lane else name
             method: StemMethod = lane.method if lane else "residual" if name == "residual" else "pending"
-            out.append(Track(name=name, role=role, stem_audio_path=f"stems/{name}.wav" if has_audio else None, stem_method=method, events=events))
+            out.append(Track(name=name, role=role, stem_audio_path=f"stems/{name}.wav" if has_audio else None, stem_method=method, events=events).model_copy(update=self.facts.get(name, {})))
         return sorted(out, key=lambda t: (ORDER.index(t.role), t.name))
 
     def scene(self) -> Scene:
@@ -487,7 +515,7 @@ class LiveScene:
                 revision_id=self.revision, refinement_status=self.status, locked_until_sample=self.locked,
             )  # fmt: skip
             return Scene(
-                project_id=self.project_id, meta=meta.model_copy(update=self.more), beat_grid=grid.to_schema() if grid else [], tracks=self.tracks(),
+                project_id=self.project_id, meta=meta.model_copy(update=self.more), beat_grid=grid.to_schema() if grid else [], timeline_sections=self.sections, tracks=self.tracks(),
                 residual_audit=self._audit(n),
                 provenance=Provenance(app_version=stemsight.__version__, device=self.device, quality=self.quality, components=self.components),
                 diagnostics=self.diagnostics,

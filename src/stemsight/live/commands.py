@@ -143,7 +143,12 @@ class WakeWord:
                 raise PluginUnavailable(f"the wake phrase {phrase!r} can only have English letters and spaces")
             lines.append(" ".join(tokens))
         self._spotter = self._make(sherpa_onnx, folder, lines)
+        self.begin()
+
+    def begin(self) -> None:
+        """Forget everything. Call this before each phrase: measured, what came before can hide a wake phrase completely."""
         self._stream = self._spotter.create_stream()
+        self._stream.accept_waveform(16000, np.zeros(8000, np.float32))
 
     @staticmethod
     def _make(sherpa_onnx: Any, folder: Path, lines: list[str]) -> Any:

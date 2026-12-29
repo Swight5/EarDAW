@@ -16,7 +16,8 @@ import numpy as np
 from stemsight.engine.accounting import balance
 from stemsight.engine.events import Clock
 from stemsight.engine.naming import Namer
-from stemsight.engine.offline import Analyzer, Options
+from stemsight.engine.offline import Analyzer, Options, choose, usual_plugins
+from stemsight.plugins import AudioBuffer, can_run
 from stemsight.plugins.pool import Pool
 from stemsight.plugins.registry import Registry
 from stemsight.schema import Diagnostic
@@ -97,6 +98,24 @@ class Refiner:
             blank = Analyzer(np.zeros((1, 1), np.float32), 44100, self.options, self.registry)
             self._namer = Namer(self.registry, blank.ctx)
         return self._namer
+
+    def warm_up(self, sr: int, channels: int) -> None:
+        """Open and use every model once. The first use of each can take seconds."""
+        n = 3 * sr
+        t = np.arange(n) / sr
+        x = (0.2 * np.sin(2 * np.pi * 220 * t) + 0.3 * np.sin(2 * np.pi * 60 * t) * ((t % 0.5) < 0.05)).astype(np.float32)
+        mix = np.stack([x] * channels)
+        self(mix, sr, 0, (0, n), True)
+        if self.options.speech:
+            ctx = self.namer.ctx
+            for cls in choose(self.registry, "asr_dictation", self.options.transcriber, usual_plugins("asr_dictation", self.options)):
+                if can_run(cls, ctx).ok:
+                    try:
+                        with self.pool.use(cls, ctx) as plugin:
+                            plugin.transcribe(AudioBuffer(mix, sr), [(0, n)], ctx, self.options.language)
+                    except Exception:  # it will fail again in the first window, where it is reported
+                        continue
+                    return
 
     def __call__(self, mix: np.ndarray, sr: int, start: int, settle: tuple[int, int], last: bool) -> Window:
         within = (settle[0] - start, settle[1] - start)
