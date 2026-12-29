@@ -34,10 +34,21 @@ export function readHeader(data: ArrayBuffer): WavFormat {
   throw new Error("this WAV file has no sound in it");
 }
 
+const LITTLE = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;
+
 /** The samples of each channel, from -1 to 1. */
 export function decode(data: ArrayBuffer, f: WavFormat): Float32Array<ArrayBuffer>[] {
   const frames = Math.floor(data.byteLength / f.bytesPerFrame), v = new DataView(data);
   const width = f.bytesPerFrame / f.channels;
+  if (f.kind === "float32" && LITTLE) {
+    // what StemSight itself writes, many times a second while playing: the numbers are there already and only have to be sorted
+    const all = new Float32Array(data, 0, frames * f.channels);
+    return Array.from({ length: f.channels }, (_, c) => {
+      const out = new Float32Array(frames);
+      for (let i = 0, p = c; i < frames; i++, p += f.channels) out[i] = all[p]!;
+      return out;
+    });
+  }
   const read = {
     float32: (p: number) => v.getFloat32(p, true),
     int16: (p: number) => v.getInt16(p, true) / 32768,

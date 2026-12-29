@@ -54,6 +54,8 @@ build-backend = "hatchling.build"
 only-include = [
     "src", "plugins", "docs", "tests", "tools", "conftest.py", "pyproject.toml", "uv.lock",
     "README.md", "LICENSE", "NOTICE", "THIRD_PARTY_LICENSES.md",
+    # the sources of the studio's page, one by one: node_modules is in the same folder
+    "ui/src", "ui/tests", "ui/public", "ui/index.html", "ui/package.json", "ui/package-lock.json", "ui/tsconfig.json", "ui/vite.config.ts", "ui/eslint.config.js",
 ]
 
 [tool.hatch.build.targets.wheel]

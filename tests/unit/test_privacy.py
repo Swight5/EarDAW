@@ -7,7 +7,7 @@ from pathlib import Path
 ROOT = Path(__file__).parents[2]
 HOME = re.compile(rb"(?:/Users|/home|\\Users)[/\\]+[A-Za-z0-9_.-]+")
 
-FOLDERS = ("src", "plugins", "docs", "tests", "tools")
+FOLDERS = ("src", "plugins", "docs", "tests", "tools", "ui/src", "ui/tests", "ui/public")
 
 
 def test_the_source_archive_takes_only_listed_files():

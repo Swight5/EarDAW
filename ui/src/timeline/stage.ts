@@ -207,7 +207,13 @@ export class Stage {
       if (x > v.width || x + w < 0) continue;
       const rows = m.tracks.map(row).filter((r) => r >= 0);
       if (!rows.length) c.strokeRect(x, SECTIONS + 2, w, HEAD - SECTIONS - 4);
-      for (const r of rows) c.strokeRect(x - 1, HEAD + r * this.row + 3, w + 2, this.row - 7);
+      for (const r of rows) {
+        // boxes around many short sounds would hide them, so these are underlined
+        if (w < 14) {
+          c.fillStyle = alpha(lamp, 0.95);
+          c.fillRect(x, HEAD + (r + 1) * this.row - 5, Math.max(2, w - 1), 3);
+        } else c.strokeRect(x - 1, HEAD + r * this.row + 3, w + 2, this.row - 7);
+      }
     }
     const chosen = s.selected && this.targets.find((t) => t.id === s.selected);
     if (chosen) {

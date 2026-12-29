@@ -79,7 +79,7 @@ export function Search() {
             {hits.map((h, i) => (
               <li key={i} id={`hit-${i}`} role="option" aria-selected={i === at} data-role={h.track ?? undefined} onPointerMove={() => i !== at && setAt(i)} onClick={() => take(h)}>
                 <span className="swatch" aria-hidden="true" />
-                <span className="what">{h.kind === "speech" ? `“${h.title}”` : h.title}{h.detail && <small>{h.detail}</small>}</span>
+                <span className="what">{h.title.replace(/^[a-z]/, (l) => l.toUpperCase())}{h.detail && <small>{h.detail}</small>}</span>
                 <span className="kind">{h.tracks.length ? h.tracks.map(trackName).join(" and ") : KINDS[h.kind] ?? h.kind}</span>
                 <span className="where">{placeOf(h.start_sec)}</span>
                 <span className="when">{timecode(h.start_sec)}</span>

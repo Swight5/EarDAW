@@ -29,9 +29,9 @@ function Meter({ label, value, title }: { label: string; value: number | null | 
   const part = value == null ? 0 : Math.max(0, Math.min(100, value));
   return (
     <div className="meter" title={title}>
-      <span id={`m-${label}`}>{label}</span>
+      <span>{label}</span>
       <strong>{value == null ? "–" : `${value.toFixed(value > 99.9 || value < 10 ? 2 : 1)}%`}</strong>
-      <div role="meter" aria-labelledby={`m-${label}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(part * 100) / 100}><i style={{ transform: `scaleX(${part / 100})` }} /></div>
+      <div role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(part * 100) / 100}><i style={{ transform: `scaleX(${part / 100})` }} /></div>
     </div>
   );
 }

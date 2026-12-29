@@ -1,4 +1,5 @@
 import { blocks, heardAt, loopEnd, type Loop, type Stretch } from "./plan";
+import { Queue } from "./queue";
 import { WavFile, type WavFormat } from "./wav";
 import meterUrl from "./meter.worklet.ts?worker&url";
 import type { Reading } from "./loudness";
@@ -34,6 +35,7 @@ export class Player {
   private runs: Run[] = [];
   private readonly cache = new Map<string, Promise<AudioBuffer | null>>();
   private readonly ready = new Map<string, AudioBuffer | null>();
+  private readonly queue = new Queue(5); // a browser opens six connections, and one stays free for everything else
   private timer = 0;
   private cursor = 0;
   private wanted = 0;
@@ -114,7 +116,7 @@ export class Player {
       const ctx = await this.start();
       let first = from === undefined ? Math.round(this.position() * this.sampleRate) : Math.round(from * this.sampleRate);
       if (first >= this.format.frames - 1) first = this.loop?.start ?? 0;
-      await this.fetch(first, first + BLOCK_SEC * this.sampleRate);
+      await this.fetch(first, first + BLOCK_SEC * this.sampleRate, true);
       if (ticket !== this.wanted) return; // meanwhile something else was asked for
       const at = Math.ceil((ctx.currentTime + 0.02) * ctx.sampleRate);
       this.endRuns(at);
@@ -203,7 +205,8 @@ export class Player {
       this.cursor = 0;
       return this.stop();
     }
-    void this.fetch(at, this.loop && at < this.loop.end ? this.loop.end + fade : at + FETCH_SEC * rate);
+    const far = at + FETCH_SEC * rate;
+    void this.fetch(at, this.loop && at < this.loop.end ? Math.min(far, this.loop.end + fade) : far);
     if (this.loop) void this.fetch(this.loop.start, this.loop.start + rate);
   }
 
@@ -225,17 +228,20 @@ export class Player {
     }
   }
 
-  private async fetch(first: number, last: number): Promise<void> {
+  private async fetch(first: number, last: number, urgent = false): Promise<void> {
     const f = this.format!, size = BLOCK_SEC * this.sampleRate, jobs: Promise<unknown>[] = [];
     for (let block = Math.max(0, Math.floor(first / size)); block * size < Math.min(last, f.frames); block++)
-      for (const t of this.tracks) jobs.push(this.block(t, block, size));
+      for (const t of this.tracks) jobs.push(this.block(t, block, size, urgent));
     await Promise.all(jobs);
   }
 
-  private block(t: Track, block: number, size: number): Promise<AudioBuffer | null> {
+  private block(t: Track, block: number, size: number, urgent: boolean): Promise<AudioBuffer | null> {
     const key = `${t.name}/${block}`, there = this.cache.get(key);
-    if (there) return there;
-    const job = t.file.read(block * size, (block + 1) * size).then((sides) => {
+    if (there) {
+      if (urgent && !this.ready.has(key)) this.queue.hurry(t.file.url + key);
+      return there;
+    }
+    const job = this.queue.add(t.file.url + key, () => t.file.read(block * size, (block + 1) * size), urgent).then((sides) => {
       const length = sides[0]!.length;
       if (!length) return null;
       const buffer = new AudioBuffer({ length, numberOfChannels: sides.length, sampleRate: t.file.format.sampleRate });

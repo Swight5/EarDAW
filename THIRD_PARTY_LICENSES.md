@@ -11,6 +11,15 @@ StemSight's own code is under the [MIT license](LICENSE). This file lists everyt
 | `panns_mobilenetv2.onnx` | [PANNs](https://zenodo.org/records/3987831) sound tagger (`MobileNetV2_mAP=0.383.pth`), by Qiuqiang Kong, Yin Cao, Turab Iqbal, Yuxuan Wang, Wenwu Wang and Mark Plumbley | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Converted to ONNX and stored at half precision by [`tools/export_panns.py`](tools/export_panns.py), which follows the authors' MIT-licensed [code](https://github.com/qiuqiangkong/audioset_tagging_cnn), Copyright (c) 2018-2020 Qiuqiang Kong |
 | `audioset_labels.txt` | The 527 class names from `class_labels_indices.csv` of [AudioSet](https://research.google.com/audioset/download.html), by Google. The names come from the AudioSet ontology, which Google offers under CC BY-SA 4.0 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Index and ID columns removed |
 
+The studio's page is built from [`ui/`](ui) and contains these. Their full texts are in `licenses.txt` next to the page.
+
+| Package | What it is | License |
+|---|---|---|
+| `react`, `react-dom`, `scheduler` | [React](https://github.com/facebook/react), Copyright (c) Meta Platforms, Inc. and affiliates | MIT |
+| `gsap` | [GSAP](https://gsap.com), Copyright 2008-2026 GreenSock, animates drafts that move to their final place | [GSAP's standard "no charge" license](https://gsap.com/standard-license). **It is not open source.** It allows free use in web pages and apps, also commercial ones, but not in tools for building animations without code that compete with Webflow. Only [`ui/src/motion.ts`](ui/src/motion.ts) uses it |
+| `@fontsource-variable/archivo` | The [Archivo](https://github.com/Omnibus-Type/Archivo) typeface, by Omnibus-Type | OFL-1.1 |
+| `@fontsource/ibm-plex-mono` | The [IBM Plex Mono](https://github.com/IBM/plex) typeface, by IBM | OFL-1.1 |
+
 ## Downloaded on first use, after asking
 
 StemSight does not distribute these files. It fetches them from their publishers, checks their SHA-256 and shows the

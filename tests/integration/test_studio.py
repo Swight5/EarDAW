@@ -120,6 +120,11 @@ class TestReading:
         assert "<untrusted_speech" in p["text"]
         web.json(f"{SONG}/packet?max_tokens=5", status=422)
 
+    def test_the_overview_is_what_an_agent_gets(self, web):
+        got = web.json(f"{SONG}/overview")
+        said = json.loads(got["text"])
+        assert said["project_id"] == SONG.rsplit("/", 1)[1] and said["tracks"] and got["estimated_tokens"] > 50
+
     def test_search(self, web):
         assert web.json(f"{SONG}/search?q=snare%20hits%20in%20bar%202")["total"] == 2
         assert web.json(f"{SONG}/search?q=%3Cscript%3E")["hits"] == []

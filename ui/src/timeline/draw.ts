@@ -102,7 +102,7 @@ export function drawBase(c: Ctx, p: Picture, targets: Target[]) {
     if (x > w || x + width < 0) return;
     c.fillStyle = alpha(line, i % 2 ? 0.05 : 0.09);
     c.fillRect(x, 0, width - 1, SECTIONS - 1);
-    const name = s.label ? s.label.replace(/^./, (l) => l.toUpperCase()) : `Part ${s.group}`;
+    const name = s.label && s.label !== "unknown" ? s.label.replace(/^./, (l) => l.toUpperCase()) : `Part ${s.group}`;
     write(c, name, Math.max(x, 0) + 7, SECTIONS / 2, x + width - Math.max(x, 0) - 12, colors["text"]!);
     targets.push({ x, y: 0, w: width, h: SECTIONS, start: s.start_sec, end: s.end_sec, tracks: [], id: s.id, kind: "section", title: name });
   });
@@ -316,7 +316,8 @@ class Row {
     c.stroke();
     c.setLineDash([]);
     c.font = LABEL;
-    const name = title(e), width = c.measureText(name).width;
+    // on a track with notes the pattern says enough, and the name is in the corner while the pointer is on it
+    const name = unknown && this.track !== "residual" ? "?" : title(e), width = c.measureText(name).width;
     // the name stands above the sound, on the first line that is free
     const at = Math.max(4, Math.min(x, this.p.view.width - width - 4)), free = this.taken.findIndex((end) => end < at);
     if (free >= 0) {

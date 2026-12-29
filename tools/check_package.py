@@ -4,12 +4,14 @@
 """
 
 import getpass
+import json
 import os
 import re
 import subprocess
 import sys
 import tarfile
 import tempfile
+import urllib.request
 import zipfile
 from pathlib import Path
 
@@ -46,6 +48,41 @@ def problems(archive: Path) -> list[str]:
     return out
 
 
+def studio(command: Path, folder: Path, env: dict[str, str]) -> list[str]:
+    """What the README promises: `stemsight demo`, then `stemsight ui`, with nothing else installed, Node least of all."""
+    env = env | {"PATH": f"{command.parent}:/usr/bin:/bin"}
+    done = subprocess.run([str(command), "demo", "--quiet", "--output", str(folder)], env=env, capture_output=True, text=True)
+    if done.returncode:
+        return [f"stemsight demo ended with {done.returncode}: {(done.stderr or done.stdout).strip()[-300:]}"]
+    server = subprocess.Popen([str(command), "ui", "--allow", str(folder), "--port", "0", "--no-open"], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    try:
+        assert server.stdout
+        said = ""
+        for line in server.stdout:
+            said += line
+            if m := re.search(r"http://127\.0\.0\.1:\d+", line):
+                break
+        else:
+            return [f"stemsight ui did not start: {said[-300:]}"]
+
+        def get(path: str) -> bytes:
+            with urllib.request.urlopen(m[0] + path, timeout=20) as r:
+                return r.read()
+
+        page = get("/").decode()
+        links = re.findall(r'(?:src|href)="(/[^"]+)"', page)
+        sizes = [len(get(link)) for link in links]
+        projects = json.loads(get("/api/projects"))
+        tracks = json.loads(get(f"/api/projects/{projects[0]['project_id']}/scene"))["frame"]["tracks"]
+        print(f"stemsight demo and stemsight ui: a page with {len(links)} files, {sum(sizes) / 1e3:.0f} kB, and a project with {len(tracks)} tracks")
+        return [] if len(links) >= 3 and min(sizes) > 100 and len(tracks) == 7 else ["the studio does not show the demo"]
+    except (OSError, ValueError, LookupError) as e:
+        return [f"the studio does not answer as it should: {e!r}"]
+    finally:
+        server.terminate()
+        server.wait(20)
+
+
 def main() -> int:
     with tempfile.TemporaryDirectory(prefix="stemsight-package-") as scratch:
         dist = Path(sys.argv[1] if len(sys.argv) > 1 else scratch).resolve()
@@ -63,6 +100,7 @@ def main() -> int:
             done = subprocess.run([str(venv / "bin" / "stemsight"), *args], cwd=scratch, env=env, capture_output=True, text=True)
             if done.returncode:
                 wrong.append(f"stemsight {' '.join(args)} ended with {done.returncode}: {(done.stderr or done.stdout).strip()[-300:]}")
+        wrong += studio(venv / "bin" / "stemsight", Path(scratch) / "look", env)
     for p in wrong:
         print(f"PROBLEM {p}")
     print("The package is not fit to publish." if wrong else "The package is clean, and it runs in a new environment.")
