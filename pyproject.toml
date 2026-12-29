@@ -46,6 +46,12 @@ dev = ["pytest>=8", "pytest-xdist>=3.6", "hypothesis>=6", "ruff>=0.8", "pyright>
 requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
+[tool.hatch.build.targets.sdist]  # a fixed list, so that no tool's cache is ever published
+only-include = [
+    "src", "plugins", "docs", "tests", "tools", "conftest.py", "pyproject.toml", "uv.lock",
+    "README.md", "LICENSE", "NOTICE", "THIRD_PARTY_LICENSES.md",
+]
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/stemsight"]
 [tool.hatch.build.targets.wheel.force-include]
