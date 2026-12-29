@@ -72,6 +72,11 @@ class TestDrafts:
         v = self.judge([("drums", d)], [bass], onsets=[1.0])[d.id]
         assert not v.survives and v.reason == "explained_by_another_event" and v.by == [bass.id]
 
+    @pytest.mark.parametrize(("at", "stays"), [(1.0, False), (1.25, False), (2.0, True)])
+    def test_a_consonant_inside_a_word_is_no_drum(self, at, stays):
+        d, words = hit(at, **DRAFT), say("good morning", [1.0, 1.4])
+        assert self.judge([("drums", d)], [words], onsets=[at])[d.id].survives is stays
+
     def test_words_that_the_better_recognizer_did_not_hear_never_survive(self):
         d = say("you", [1.0], **DRAFT)
         v = self.judge([("vocals", d)], [], onsets=[1.0])[d.id]

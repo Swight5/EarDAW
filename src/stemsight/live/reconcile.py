@@ -29,6 +29,11 @@ def _near(a: Event, b: Event) -> bool:
     return abs(a.start_sec - b.start_sec) <= NEAR_SEC + 1e-9
 
 
+def _spoken_then(e: Event, t: float) -> bool:
+    """Whether a word was being said at that moment. Measured: its consonants look like drum hits to Pass A."""
+    return isinstance(e, SpeechEvent) and any(w.start_sec - NEAR_SEC <= t <= w.end_sec for w in e.words)
+
+
 # -- Pass A against Pass B ---------------------------------------------------------------------------
 
 
@@ -67,7 +72,7 @@ def judge_drafts(drafts: Sequence[Placed], refined: Sequence[Event], onsets: Seq
         if isinstance(d, SpeechEvent):  # an onset is no evidence for words, and an invented word is worse than a missing one
             out.append(Verdict(track, d, False, "words_not_confirmed") if transcribed else Verdict(track, half, True, "kept_from_pass_a"))
             continue
-        others = [r.id for r in refined if r.type != "chord" and _near(r, d)]
+        others = [r.id for r in refined if r.type != "chord" and (_near(r, d) or _spoken_then(r, d.start_sec))]
         if others:
             out.append(Verdict(track, d, False, "explained_by_another_event", others))
         elif any(abs(t - d.start_sec) <= NEAR_SEC for t in onsets):
