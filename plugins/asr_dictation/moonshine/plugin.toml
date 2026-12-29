@@ -1,0 +1,4 @@
+[plugin]
+id = "moonshine"
+class = "Moonshine"
+summary = "Quick English words for live listening, on the CPU"

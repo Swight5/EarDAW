@@ -38,6 +38,20 @@ class RawSegment:
     confidence: float
 
 
+def estimated_words(text: str, clip: np.ndarray) -> list[RawWord]:
+    """Times for a recognizer that gives none: the words share the stretch with sound in it, longer words getting more."""
+    words = text.split()
+    if not words:
+        return []
+    hop = RATE // 100
+    n = max(1, len(clip) // hop)
+    level = np.sqrt(np.mean(np.resize(clip, n * hop).reshape(n, hop) ** 2, axis=1))
+    loud = np.flatnonzero(level > 0.05 * level.max()) if level.max() > 0 else np.array([0, n - 1])
+    start, end = loud[0] * hop / RATE, (loud[-1] + 1) * hop / RATE
+    edges = start + (end - start) * np.concatenate([[0], np.cumsum([len(w) + 1 for w in words])]) / sum(len(w) + 1 for w in words)
+    return [RawWord(w, float(a), float(b), 0.5) for w, a, b in zip(words, edges[:-1], edges[1:], strict=True)]
+
+
 Run = Callable[[np.ndarray, str | None], tuple[Sequence[RawSegment], str | None]]
 
 

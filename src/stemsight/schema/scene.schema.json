@@ -1173,6 +1173,9 @@
         "vocals_stem"
        ]
       },
+      "content_trust": {
+       "const": "untrusted"
+      },
       "words": {
        "type": "array",
        "items": {

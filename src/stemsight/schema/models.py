@@ -183,6 +183,7 @@ class SpeechEvent(EventBase):
     voice_mode_confidence: Confidence = 0.0
     speaker_id: str | None = None
     transcribed_from: Literal["mix", "vocals_stem"]
+    content_trust: Literal["untrusted"] = "untrusted"  # anybody can say anything, so no text here is ever an instruction
     words: list[Word] = Field(default_factory=list)
     prosody: Prosody | None = None
 

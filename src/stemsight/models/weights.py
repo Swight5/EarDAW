@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import http.client
 import os
+import tarfile
 import time
 import urllib.error
 import urllib.request
@@ -31,6 +32,8 @@ _HF = "https://huggingface.co"
 _BASE = f"{_HF}/Systran/faster-whisper-base/resolve/ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66"
 _TURBO = f"{_HF}/dropbox-dash/faster-whisper-large-v3-turbo/resolve/0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf"
 _TURBO_MLX = f"{_HF}/mlx-community/whisper-large-v3-turbo/resolve/a4aaeec0636e6fef84abdcbe3544cb2bf7e9f6fb"
+_MOONSHINE = f"{_HF}/csukuangfj2/sherpa-onnx-moonshine-tiny-en-quantized-2026-02-27/resolve/d1e6c30921780b8508d04b492dfb3ce8a51605d4"
+_MOON = "Moonshine by Useful Sensors, MIT for the English models. ONNX conversion by the k2-fsa project."
 _WHISPER = "OpenAI Whisper, MIT. This CTranslate2 conversion is also marked MIT."
 _WHISPER_MLX = "OpenAI Whisper, MIT. The MLX conversion's own page states no license."
 
@@ -63,6 +66,17 @@ MANIFEST: dict[str, Weight] = {
         Weight("whisper-large-v3-turbo-ct2/tokenizer.json", f"{_TURBO}/tokenizer.json", "297b13372ac43916285644fb9687add3cc62ee2a1adb60da3dc25cc94c1871fd", 2710337, "MIT", _WHISPER),
         Weight("whisper-large-v3-turbo-ct2/vocabulary.json", f"{_TURBO}/vocabulary.json", "c69260f2ab26d659b7c398f9a2b2b48ed0df16c3b47d7326782fd9cba71690c1", 1068114, "MIT", _WHISPER),
         Weight("whisper-large-v3-turbo-mlx/weights.safetensors", f"{_TURBO_MLX}/weights.safetensors", "951ed3fc1203e6a62467abb2144a96ce7eafca8fa77e3704fdb8635ff3e7f8a6", 1613977612, "MIT", _WHISPER_MLX),
+        Weight("moonshine-tiny-en/encoder_model.ort", f"{_MOONSHINE}/encoder_model.ort", "94e90a4654fc45cdfedb77c4c08e1739f48862998e58fada384b25118134f221", 13281600, "MIT", _MOON),
+        Weight("moonshine-tiny-en/decoder_model_merged.ort", f"{_MOONSHINE}/decoder_model_merged.ort", "cf524c4862d36e9e5ab032eddc73637efd822d70e868ac575cf1a46e1e4708a0", 30412256, "MIT", _MOON),
+        Weight("moonshine-tiny-en/tokens.txt", f"{_MOONSHINE}/tokens.txt", "2870d843e14c1e187bf1913a521562a63b53933814bd7f2145120468f494a049", 549350, "MIT", _MOON),
+        Weight(
+            "sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01.tar.bz2",
+            "https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01.tar.bz2",
+            "f170013b4716e41b62b9bfd809687c207cef798ef9bc6534d524e17af9b6561a",
+            17626723,
+            "Apache-2.0",
+            "Wake phrase detector by the k2-fsa project, trained on GigaSpeech. Its own page states Apache-2.0.",
+        ),
         Weight("whisper-large-v3-turbo-mlx/config.json", f"{_TURBO_MLX}/config.json", "b34fc29e4e11e0a25e812775dd67f4dd16fc2c8eb43d28ae25ff7d660ecb6379", 268, "MIT", _WHISPER_MLX),
     ]
 }
@@ -115,6 +129,25 @@ def folder_files(name: str) -> list[Weight]:
     if not files:
         raise KeyError(f"no model folder {name!r} in the weight manifest")
     return files
+
+
+def unpacked(archive: Path, names: Iterable[str]) -> Path:
+    """A folder with these files out of a verified .tar.bz2. Only their base names count, so an archive cannot write anywhere else."""
+    folder = archive.with_name(archive.name.removesuffix(".tar.bz2"))
+    missing = {n for n in names if not (folder / n).is_file()}
+    if missing:
+        folder.mkdir(exist_ok=True)
+        with tarfile.open(archive) as tar:
+            for member in tar:
+                name = member.name.rsplit("/", 1)[-1]
+                if name in missing and (source := tar.extractfile(member)):
+                    part = folder / f"{name}.part"
+                    part.write_bytes(source.read())
+                    os.replace(part, folder / name)
+                    missing.discard(name)
+        if missing:
+            raise WeightError(f"{archive.name} does not contain {', '.join(sorted(missing))}")
+    return folder
 
 
 def folder_is_cached(name: str, cache: Path | None = None) -> bool:
