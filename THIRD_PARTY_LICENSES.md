@@ -16,7 +16,6 @@ The studio's page is built from [`ui/`](ui) and contains these. Their full texts
 | Package | What it is | License |
 |---|---|---|
 | `react`, `react-dom`, `scheduler` | [React](https://github.com/facebook/react), Copyright (c) Meta Platforms, Inc. and affiliates | MIT |
-| `gsap` | [GSAP](https://gsap.com), Copyright 2008-2026 GreenSock, animates drafts that move to their final place | [GSAP's standard "no charge" license](https://gsap.com/standard-license). **It is not open source.** It allows free use in web pages and apps, also commercial ones, but not in tools for building animations without code that compete with Webflow. Only [`ui/src/motion.ts`](ui/src/motion.ts) uses it |
 | `@fontsource-variable/archivo` | The [Archivo](https://github.com/Omnibus-Type/Archivo) typeface, by Omnibus-Type | OFL-1.1 |
 | `@fontsource/ibm-plex-mono` | The [IBM Plex Mono](https://github.com/IBM/plex) typeface, by IBM | OFL-1.1 |
 

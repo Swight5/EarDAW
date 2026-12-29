@@ -33,6 +33,7 @@ export class Stage {
   private stale = { base: true, events: true, top: true };
   private fitted = true;
   private follow = true;
+  private stopGliding = () => {};
   private flights = new Map<string, Flight>();
   private ghosts: { event: SoundEvent; track: string; order: number; snap: Flight["snap"] }[] = [];
   private ratio = 1;
@@ -90,7 +91,8 @@ export class Stage {
       this.view = v;
       this.repaint();
     };
-    if (slowly) glide({ ...this.view }, view, show);
+    this.stopGliding();
+    if (slowly) this.stopGliding = glide(this.view, view, show);
     else show(view);
   }
 

@@ -827,7 +827,7 @@ built into the package.
 | `stemsight[live]` | sherpa-onnx, sentencepiece | Quick words and the wake phrase in `stemsight listen` |
 | `stemsight[media]` | PyAV | M4A and video on a computer with neither ffmpeg nor macOS. Contains GPL libraries |
 
-The page contains react (MIT), gsap, and the typefaces Archivo and IBM Plex Mono (OFL-1.1).
+The page contains react (MIT) and the typefaces Archivo and IBM Plex Mono (OFL-1.1).
 
 - **`pedalboard` is GPL-3.0 and `essentia` is AGPL-3.0,** so neither is used. NumPy is enough to put tracks back together, and the chord
   and key analysis is our own.
@@ -835,8 +835,8 @@ The page contains react (MIT), gsap, and the typefaces Archivo and IBM Plex Mono
 - **HTDemucs weights** have no stated license. They are never bundled, the question before the download says so, and every project
   records it.
 - **PANNs weights** are CC BY 4.0 and are bundled with attribution. The MIT or Apache-2.0 rule covers speech plugins only.
-- **GSAP** is free to use, also commercially, but it is not open source, and its license says nothing about packages like this one that
-  pass it on. Only `ui/src/motion.ts` uses it, for three movements, so a few lines of our own could replace it.
+- **GSAP** moved things in the studio at first. It is free to use but not open source, so `ui/src/motion.ts` now does the same three
+  movements itself, on the same curves. Everything in the page is open source, and a test keeps it that way.
 - LGPL parts, the full list and every license text are in [THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md).
 
 ## 12. Safety

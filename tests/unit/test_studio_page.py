@@ -41,19 +41,15 @@ def test_the_page_asks_for_nothing_outside_this_computer():
 
 def test_the_licenses_of_everything_in_the_page_come_with_it():
     text, listed = (PAGE / "licenses.txt").read_text("utf-8"), (ROOT / "THIRD_PARTY_LICENSES.md").read_text("utf-8")
-    assert len(shipped()) == 6
+    assert len(shipped()) == 5
     for name, p in shipped().items():
         assert f"{name} {p['version']}" in text and f"`{name}`" in listed, name
     words = " ".join(text.split())
     assert words.count("free of charge, to any person obtaining a copy of this software") == 3 and words.count("SIL OPEN FONT LICENSE Version 1.1") == 2
-    assert "Subject to the terms at https://gsap.com/standard-license" in text
 
 
-def test_only_gsap_has_a_license_of_its_own():
-    """GSAP costs nothing, but it is not open source. It is used in one file, so that it can be replaced."""
-    assert {n for n, p in shipped().items() if p["license"] not in FREE} == {"gsap"}
-    users = [p.name for p in (UI / "src").rglob("*.ts*") if re.search(r'from "gsap', p.read_text("utf-8"))]
-    assert users == ["motion.ts"]
+def test_everything_in_the_page_is_open_source():
+    assert {n: p["license"] for n, p in shipped().items() if p["license"] not in FREE} == {}
 
 
 @pytest.mark.parametrize("name", ["package.json"])

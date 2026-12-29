@@ -24,8 +24,7 @@ function licenses(): string {
   const lock = JSON.parse(read("package-lock.json")) as { packages: Record<string, { version: string; license: string; dev?: boolean }> };
   return Object.entries(lock.packages).filter(([path, p]) => path && !p.dev).map(([path, p]) => {
     const name = path.replace("node_modules/", "");
-    const text = name === "gsap" ? /\/\*!([^]*?)\*\//.exec(read(`${path}/gsap-core.js`))![1]!.replaceAll(/^ \*\s?/gm, "").trim() : read(`${path}/LICENSE`).trim();
-    return `${name} ${p.version}\nLicense: ${p.license}\n\n${text}\n`;
+    return `${name} ${p.version}\nLicense: ${p.license}\n\n${read(`${path}/LICENSE`).trim()}\n`;
   }).join(`\n${"-".repeat(80)}\n\n`);
 }
 

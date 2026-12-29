@@ -185,6 +185,5 @@ StemSight is under the [MIT license](LICENSE). It stands on [PANNs](https://gith
 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx). [Earshot](https://github.com/Leonxlnx/earshot) by
 [@Leonxlnx](https://github.com/Leonxlnx), which lets coding agents judge and make sound effects, has its own connector here.
 
-Three things to know before you build on it. The HTDemucs weights that `deep` downloads have no stated license. The `asr` and `media`
-extras install PyAV, which contains GPL libraries. And the studio's page contains [GSAP](https://gsap.com), which is free to use but not
-open source. [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) has the details.
+Two things to know before you build on it. The HTDemucs weights that `deep` downloads have no stated license. And the `asr` and `media`
+extras install PyAV, which contains GPL libraries. [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) has the details.
