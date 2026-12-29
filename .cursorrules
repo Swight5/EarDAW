@@ -1,6 +1,6 @@
 # StemSight
 
-StemSight turns audio into a project that agents can read, plus a residual that proves nothing was left out.
+StemSight turns audio into a project that agents can read, plus a residual with everything that no track holds.
 CLAUDE.md in this folder has the map of the code and the rules for plugins. Read it before you change anything.
 
 ## Rules that must hold

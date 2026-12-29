@@ -1,7 +1,7 @@
 # StemSight
 
 **Your AI agent can read code, but it can't hear. StemSight turns any recording into a project it can read: tracks, notes, chords, drums,
-words and sounds, with proof that nothing was left out.**
+words and sounds, and a list of what it could not explain.**
 
 [![CI](https://github.com/GITHUB_USERNAME/stemsight/actions/workflows/ci.yml/badge.svg)](https://github.com/GITHUB_USERNAME/stemsight/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -22,8 +22,11 @@ uv run stemsight ui                     # opens it in the studio, in your browse
 
 Click the fault above bar 13 to hear only the kick and the bass fight. The right side shows what your agent would read about it.
 
-StemSight made this song itself, so the project shows what was played. To see what it hears without knowing the answers, run
-`uv run stemsight analyze ~/StemSight/demo.wav`, or read [how well that goes](docs/MEASUREMENTS.md#the-demo-heard-from-its-mix-alone).
+The demo is a showroom: StemSight played this song itself, so it knows all the answers. The real test is
+`uv run stemsight analyze ~/StemSight/demo.wav`, where it only gets the sound. [This is how well it does](docs/MEASUREMENTS.md#the-demo-heard-from-its-mix-alone).
+Then try [your own recordings](#use-your-own-recordings).
+
+No Python? The Codespaces button above opens the same thing in your browser, on a computer at GitHub.
 
 > **Status: early.** Analyzing files, listening live, the server for AI agents and the studio work. So far StemSight has only been tested on
 > Apple Silicon. Reports from Linux, Windows and Intel Macs are very welcome. The [roadmap](ROADMAP.md) shows what comes next.
@@ -51,9 +54,10 @@ SFX   | 4.1.2 Door 0.81
 
 The last line is the point. Splitting up a recording always loses something, and most tools don't say what. StemSight adds all tracks back
 together and compares the sum with the original, sample by sample. What no track holds goes into a **residual** track, and every sound in it
-that nothing explains gets an entry of its own. So your agent also learns what was *not* understood.
+that nothing explains gets an entry of its own. So your agent also learns what was *not* understood. The check proves that no sound is missing
+from the sum. It does not prove that each sound is in the right track.
 
-Everything runs on your computer. Audio never leaves it.
+StemSight runs where you install it and sends your audio nowhere.
 
 ## How it works
 

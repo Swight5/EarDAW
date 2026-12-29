@@ -1,7 +1,7 @@
 # StemSight: notes for coding agents
 
-StemSight turns audio into a project that agents can read: tracks, notes, chords, drums, words and sounds, plus a residual that proves nothing was
-left out. Python 3.11 to 3.13, with a TypeScript page in `ui/`.
+StemSight turns audio into a project that agents can read: tracks, notes, chords, drums, words and sounds, plus a residual with
+everything that no track holds. Python 3.11 to 3.13, with a TypeScript page in `ui/`.
 
 ## Rules that must hold
 
