@@ -162,3 +162,15 @@ class TestChoosingFolders:
         (tmp_path / "Music").mkdir()
         assert Folders.of(["~/Music"]).home == (tmp_path / "Music").resolve()
         assert os.path.isabs(Folders.of(["~/Music"]).home)
+
+
+def test_a_whole_project_as_a_target_only_when_asked_for(tmp_path):
+    (tmp_path / "a.stemsight" / "inner").mkdir(parents=True)
+    (tmp_path / "a.stemsight" / "scene.json").write_text("{}")
+    f = Folders.of([tmp_path])
+    with pytest.raises(NotAllowed):
+        f.new("a.stemsight")
+    assert f.new("a.stemsight", project_itself=True) == (tmp_path / "a.stemsight").resolve()
+    for inside in ("a.stemsight/stems", "a.stemsight/inner/b.stemsight"):
+        with pytest.raises(NotAllowed):
+            f.new(inside, project_itself=True)

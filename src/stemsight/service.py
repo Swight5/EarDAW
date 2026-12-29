@@ -1,4 +1,4 @@
-"""The one API behind the command line, the MCP server (Phase 3) and the studio (Phase 4)."""
+"""The one API behind the command line, the MCP server and the studio (Phase 4)."""
 
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any
 from stemsight.folders import RENDERS, Folders
 from stemsight.models.weights import Weight, default_cache
 from stemsight.plugins import (
+    AgentTool,
     ConnectorPlugin,
     ContractViolation,
     ExporterPlugin,
@@ -112,6 +113,27 @@ class SceneService:
             raise PluginUnavailable(f"{name}: {ready.reason or 'not available here'}")
         return cls()
 
+    def agent_tools(self, config: Mapping[str, object] | None = None) -> list[AgentTool]:
+        """What the installed connectors let agents do. Each tool first checks that its plugin works here."""
+        ctx, out = self.context(config), []
+
+        def guarded(cls: type[ConnectorPlugin], tool: AgentTool) -> AgentTool:
+            def run(args: Any) -> Any:
+                ready = can_run(cls, ctx)
+                if not ready.ok:
+                    raise PluginUnavailable(ready.reason or f"{cls.id} is not available here")
+                return tool.run(args)
+
+            return tool if tool.always else replace(tool, run=run)
+
+        for entry in self.registry.list("connectors"):
+            cls: Any = entry.cls
+            try:
+                out += [guarded(cls, tool) for tool in cls().tools(self, ctx)]
+            except Exception as e:  # a broken plugin costs its own tools and nothing else
+                self.problems.append(f"{entry.id} has no tools: {type_name(e)}: {e}")
+        return out
+
     # -- projects ----------------------------------------------------------------------------------
 
     def target_for(self, source: str | Path) -> Path:
@@ -119,11 +141,22 @@ class SceneService:
         name = f"{Path(source).stem}.stemsight"
         return self.folders.existing(source).with_name(name) if self.folders else Path.cwd() / name
 
-    def _existing(self, path: str | Path) -> Path:
+    def existing(self, path: str | Path) -> Path:
+        """Where a file is, if it may be used here."""
         return self.folders.existing(path) if self.folders else Path(path)
 
     def _new(self, path: str | Path) -> Path:
         return self.folders.new(path) if self.folders else Path(path)
+
+    def _project(self, path: str | Path, overwrite: bool, source: str | None = None) -> Path:
+        """Where a new project may go. A program can replace only what an analysis of the same file made: a recording is gone for good."""
+        target = self.folders.new(path, project_itself=True) if self.folders else Path(path)
+        check_target(target, overwrite)
+        if self.folders and target.exists():
+            made_from = ProjectReader(target).scene.meta.capture_source
+            if source is None or made_from.kind != "file" or made_from.name != source:
+                raise BundleError(f"{target} was not made from {source or 'a file'}, so it will not be replaced; give one of them another name")
+        return target
 
     def projects(self) -> list[ProjectEntry]:
         """The projects in the allowed folders, the one that changed last first."""
@@ -133,6 +166,8 @@ class SceneService:
 
     def project(self, project_id: str | None = None) -> ProjectReader:
         """The project with this ID, or the one that changed last. Of two copies, the newer one."""
+        if (now := self.session) and project_id in (None, now.project_id) and not (now.root / "scene.json").is_file():
+            raise BundleError("the recording has only just begun; its first results are there after a few seconds")
         there = self.projects()
         for p in there:
             if project_id in (None, p.project_id):
@@ -163,9 +198,8 @@ class SceneService:
         from stemsight.ingest.files import load_audio
         from stemsight.project import save_project
 
-        source, options = self._existing(source), self._here(options or Options())
-        target = self._new(target or self.target_for(source))
-        check_target(target, overwrite)
+        source, options = self.existing(source), self._here(options or Options())
+        target = self._project(target or self.target_for(source), overwrite, source.name)
         self.publish("analysis_started", source=source.name, quality=options.quality)
         try:
             audio = load_audio(source)
@@ -200,6 +234,11 @@ class SceneService:
         allowed = self.check_microphone(live)
         return Microphone(device or allowed.input)
 
+    @staticmethod
+    def settings() -> Settings:
+        """The user's settings as they are now."""
+        return load()
+
     def check_microphone(self, live: LiveOptions) -> Settings:
         """Raise unless the user's settings allow a recording like this."""
         allowed, path = load(), settings_path()
@@ -232,8 +271,7 @@ class SceneService:
             raise PluginError("a recording is running already")
         live = live or LiveOptions()
         home = self.folders.home if self.folders else Path.cwd()
-        target = self._new(target or home / f"recording-{time.strftime('%Y%m%d-%H%M%S')}.stemsight")
-        check_target(target, overwrite)
+        target = self._project(target or home / f"recording-{time.strftime('%Y%m%d-%H%M%S')}.stemsight", overwrite)
         if source is None:
             source = self._microphone(live, device)
         elif isinstance(source, Microphone):
@@ -259,7 +297,7 @@ class SceneService:
         return project
 
     def open(self, path: str | Path) -> ProjectReader:
-        return ProjectReader(self._existing(path))
+        return ProjectReader(self.existing(path))
 
     def critique(
         self,
@@ -279,6 +317,10 @@ class SceneService:
             report = critique(project.scene, project.original().samples, stems, checks, limits)
         return narrow(report, checks, bar_start, bar_end, min_severity)
 
+    def renders(self, project: ProjectReader) -> Path:
+        """The one folder in a project where new sounds may go. It may not exist yet."""
+        return self._new(self.existing(project.root) / RENDERS / "x.wav").parent
+
     def reassemble(
         self,
         project: ProjectReader,
@@ -291,16 +333,15 @@ class SceneService:
         """Mix some or all tracks into a new WAV file, checked against the original. By default in the project's renders folder."""
         from stemsight import render
 
-        self._existing(project.root)
+        folder = self.renders(project)
         if output is not None and Path(output).suffix.lower() != ".wav":
             raise ValueError("the output must be a .wav file")
         target = self._new(output) if output is not None else None
-        self._new(project.root / RENDERS / "x.wav")  # that folder may be a link by now
-        return render.write(project, render.plan(project, solo, mute, bars, seconds), target)
+        return render.write(project, render.plan(project, solo, mute, bars, seconds), target, folder)
 
     def export(self, project: ProjectReader, exporter: str, dest: str | Path, config: Mapping[str, object] | None = None) -> list[Path]:
         """Write the project in another format and return the files."""
-        self._existing(project.root)
+        self.existing(project.root)
         ctx, dest = self.context(config), self._new(dest)
         plugin: ExporterPlugin = self._ready("exporters", exporter, ctx)
         dest.mkdir(parents=True, exist_ok=True)

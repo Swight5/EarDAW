@@ -19,6 +19,7 @@ dependencies = [
   "pydantic>=2.12",
   "typer>=0.16",
   "jsonschema>=4.23",
+  "mcp>=2.4,<3",
 ]
 
 [project.optional-dependencies]

@@ -156,7 +156,10 @@ class _Progress:
         self.last = stage
 
 
-def _allow_downloads(service: SceneService, options: Options, yes: bool, live: LiveOptions | None = None) -> None:
+WITHOUT = " Without them: --no-speech leaves out the transcript, and --quality fast needs no separation model."
+
+
+def _allow_downloads(service: SceneService, options: Options, yes: bool, live: LiveOptions | None = None, without: str = WITHOUT) -> None:
     """Nothing is fetched before the user has seen what it is, how big it is and under which license it comes."""
     missing = model_list(service.downloads(options, live), service.cache_dir)
     if not missing:
@@ -168,12 +171,11 @@ def _allow_downloads(service: SceneService, options: Options, yes: bool, live: L
             _say(f"    {m.license_note}")
     if yes:
         return
-    without = "Without them: --no-speech leaves out the transcript, and --quality fast needs no separation model."
     if not _someone_is_there():
-        _say(f"Run again with --yes to download them. {without}")
+        _say(f"Run again with --yes to download them.{without}")
         raise typer.Exit(2)
     if not typer.confirm("Download them now?", default=True, err=True):
-        _say(without)
+        _say(without.strip() or "Nothing was downloaded.")
         raise typer.Exit(1)
 
 
@@ -472,6 +474,50 @@ def export(
         service = _service()
         for path in service.export(service.open(project), format, output, _pairs(settings or [], "--set")):
             typer.echo(path)
+
+
+@app.command()
+def mcp(
+    allow: Annotated[list[Path] | None, typer.Option(metavar="FOLDER", help="Let the agent use this folder. Can be repeated.  [default: folders in the settings, else ~/StemSight]", show_default=False)] = None,
+    settings: Annotated[list[str] | None, typer.Option("--set", metavar="NAME=VALUE", help="A setting for the plugins. Can be repeated.")] = None,
+) -> None:
+    """Serve an AI agent over the Model Context Protocol, on standard input and output.
+
+    The agent reads and writes only in the allowed folders, and can use the microphone only if you allowed that yourself.
+    """
+    from stemsight.folders import allowed
+    from stemsight.mcp.server import run
+
+    with _explained():
+        run(allowed([f.expanduser().absolute() for f in allow or []], load().folders), _pairs(settings or [], "--set"))
+
+
+@app.command()
+def setup(
+    quality: Annotated[Quality, typer.Option("--quality", "-q", help="deep also fetches the models that separate stems and find beats.")] = Quality.fast,
+    live: Annotated[bool, typer.Option("--live", help="Also fetch the models for quick words and the wake phrase.")] = False,
+    yes: Annotated[bool, typer.Option("--yes", "-y", help="Download without asking.")] = False,
+) -> None:
+    """Download models now, so that agents and the studio can use them.
+
+    Shows every file with its size and license first. Programs can never start a download themselves.
+    """
+    from stemsight.engine.offline import Options
+    from stemsight.live.session import LiveOptions
+    from stemsight.models.weights import fetch
+
+    service, options = _service(), Options(quality=quality.value)
+    with _explained():
+        listening = LiveOptions(voice_commands=True) if live else None
+        wanted = service.downloads(options, listening)
+        _allow_downloads(service, options, yes, listening, without="")
+        show = _Progress()
+        for w in wanted:
+            fetch(w, service.cache_dir, progress=lambda f, w=w: show({"type": "analysis_progress", "stage": f"downloading {w.name}", "fraction": f}))
+        show({"type": "done"})
+    if not any(can_run(e.cls, service.context()).ok for e in service.registry.list("asr_dictation")):
+        _say("note: no speech recognizer is installed, so there will be no words. See: stemsight doctor")
+    typer.echo("Everything is here.")
 
 
 @app.command()

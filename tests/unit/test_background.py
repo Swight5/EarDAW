@@ -1,0 +1,182 @@
+"""A recording that runs behind a front end: it starts or says why not, ends once, and hands over every request once."""
+
+import threading
+import time
+
+import pytest
+
+from stemsight.live.background import Background
+from stemsight.live.session import LiveOptions
+from stemsight.plugins import PluginError
+from stemsight.service import MicrophoneOff
+from stemsight.settings import Settings
+
+
+class Service:
+    """Stands in for SceneService: records until told to stop."""
+
+    def __init__(self, allowed=True, fails=None):
+        self.allowed, self.fails, self.listeners, self.session = allowed, fails, [], None
+        self.over = threading.Event()
+
+    def subscribe(self, listener):
+        self.listeners.append(listener)
+
+    def publish(self, type, **what):
+        for listener in self.listeners:
+            listener({"type": type, **what})
+
+    def check_microphone(self, live):
+        if not self.allowed:
+            raise MicrophoneOff("the microphone is off")
+        return Settings(microphone_allowed=True)
+
+    def listen(self, target=None, options=None, live=None, device=None, entry_point="library"):
+        self.publish("analysis_progress", stage="loading models", fraction=0)
+        if self.fails == "before":
+            raise PluginError("no such device")
+        self.session = self
+        self.publish("listen_started", path="/x", project_id="live-1", device=device or "Mic", sample_rate=44100, max_minutes=live.max_minutes)
+        self.over.wait(10)
+        self.session = None
+        if self.fails == "later":
+            raise PluginError("the disk is full")
+        self.publish("listen_finished", path="/x", project_id="live-1", stopped_by="user", duration_sec=3.0)
+        return "project"
+
+    def stop(self):
+        self.over.set()
+
+
+LIVE = LiveOptions(max_minutes=1, voice_commands=True)
+
+
+@pytest.fixture
+def service():
+    s = Service()
+    yield s
+    s.over.set()
+
+
+def heard(service, text="turn it up", accepted=False, reason="unknown_command", action=None):
+    service.publish("voice_command", accepted=accepted, action=action, by="wake_phrase", reason=reason, at_sec=1.0, text=text, content_trust="untrusted")
+
+
+class TestStarting:
+    def test_it_returns_as_soon_as_the_device_is_open(self, service):
+        b = Background(service)
+        assert b.start(live=LIVE)["device"] == "Mic" and b.running
+
+    def test_without_permission_nothing_starts(self):
+        service = Service(allowed=False)
+        b = Background(service)
+        with pytest.raises(MicrophoneOff):
+            b.start(live=LIVE)
+        assert not b.running and service.session is None
+
+    def test_a_failure_on_the_way_is_the_answer(self):
+        b = Background(Service(fails="before"))
+        with pytest.raises(PluginError, match="no such device"):
+            b.start(live=LIVE)
+        assert not b.running
+
+    def test_one_at_a_time(self, service):
+        b = Background(service)
+        b.start(live=LIVE)
+        with pytest.raises(PluginError, match="running already"):
+            b.start(live=LIVE)
+
+    def test_again_after_the_end(self, service):
+        b = Background(service)
+        b.start(live=LIVE)
+        b.stop()
+        service.over.clear()
+        assert b.start(live=LIVE)
+
+
+class TestStopping:
+    def test_the_finished_project_and_its_facts(self, service):
+        b = Background(service)
+        b.start(live=LIVE)
+        project, facts = b.stop()
+        assert project == "project" and facts["project_id"] == "live-1" and not b.running
+
+    def test_a_recording_that_ended_by_itself_is_still_handed_over(self, service):
+        b = Background(service)
+        b.start(live=LIVE)
+        service.over.set()
+        time.sleep(0.05)
+        assert b.stop()[0] == "project"
+        assert b.stop()[0] == "project", "asking twice is no mistake"
+
+    def test_nothing_to_stop(self, service):
+        with pytest.raises(PluginError, match="nothing is being recorded"):
+            Background(service).stop()
+
+    def test_a_failure_while_recording(self):
+        service = Service(fails="later")
+        b = Background(service)
+        b.start(live=LIVE)
+        with pytest.raises(PluginError, match="disk is full"):
+            b.stop()
+
+    def test_closing_waits_for_the_end(self, service):
+        b = Background(service)
+        b.start(live=LIVE)
+        b.close()
+        assert not b.running
+
+
+class TestRequests:
+    def test_a_request_is_handed_over_once(self, service):
+        b = Background(service)
+        b.start(live=LIVE)
+        threading.Timer(0.05, heard, (service,)).start()
+        assert b.wait_command(5)["text"] == "turn it up"
+        assert b.wait_command(0.05) is None
+
+    def test_one_that_came_before_anybody_waited(self, service):
+        b = Background(service)
+        b.start(live=LIVE)
+        heard(service, "first"), heard(service, "second")
+        assert [b.wait_command(1)["text"], b.wait_command(1)["text"]] == ["first", "second"]
+
+    def test_what_did_not_come_from_the_user_is_not_handed_over(self, service):
+        b = Background(service)
+        b.start(live=LIVE)
+        for reason in ("music_is_playing", "voice_in_background", "not_a_microphone", "wake_phrase_not_at_start"):
+            heard(service, reason=reason, text=None)
+        assert b.wait_command(0.05) is None
+
+    def test_waiting_ends_when_the_recording_does(self, service):
+        b = Background(service)
+        b.start(live=LIVE)
+        threading.Timer(0.05, service.over.set).start()
+        begun = time.monotonic()
+        assert b.wait_command(9) is None and time.monotonic() - begun < 3 and not b.running
+
+    def test_the_last_words_are_not_lost(self, service):
+        b = Background(service)
+        b.start(live=LIVE)
+        heard(service, "stop", True, None, "stop")
+        b.stop()
+        assert b.wait_command(1)["action"] == "stop"
+
+    def test_old_ones_are_gone_with_the_next_recording(self, service):
+        b = Background(service)
+        b.start(live=LIVE)
+        heard(service)
+        b.stop()
+        service.over.clear()
+        b.start(live=LIVE)
+        assert b.wait_command(0.05) is None
+
+    def test_whether_anybody_could_say_anything(self, service):
+        b = Background(service)
+        assert b.no_commands() == "nothing is being recorded"
+        b.start(live=LiveOptions(max_minutes=1))
+        assert "without voice commands" in b.no_commands()
+        b.stop()
+        service.over.clear()
+        b.start(live=LIVE)
+        assert b.no_commands() is None

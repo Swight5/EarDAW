@@ -54,6 +54,21 @@ class TestPlugin(CommandContract):
         assert plugin.run([], service, service.context()) == 0
         assert "missing  speech" in (text := capsys.readouterr().out) and "OSError: no driver" in text
 
+    def test_it_says_what_agents_may_use(self, plugin, service, capsys, monkeypatch, tmp_path):
+        monkeypatch.setenv("STEMSIGHT_CONFIG", str(tmp_path / "config.toml"))
+        plugin.run([], service, service.context())
+        assert "~/StemSight" in capsys.readouterr().out
+        (tmp_path / "config.toml").write_text(f'[files]\nfolders = ["{tmp_path}"]\n')
+        plugin.run([], service, service.context())
+        assert f"stemsight mcp may use {tmp_path}" in capsys.readouterr().out
+
+    def test_it_says_which_connectors_work_and_why_others_do_not(self, plugin, service, capsys, monkeypatch, tmp_path):
+        monkeypatch.setenv("PATH", str(tmp_path))
+        monkeypatch.setenv("HOME", str(tmp_path))
+        plugin.run([], service, service.context())
+        out = capsys.readouterr().out
+        assert "jsonl_stream" in out and "github.com/Leonxlnx/earshot" in out
+
     def test_for_programs(self, plugin, service, capsys):
         plugin.run(["--json"], service, service.context())
         report = json.loads(capsys.readouterr().out)

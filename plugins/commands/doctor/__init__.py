@@ -66,6 +66,15 @@ class Doctor(CommandPlugin):
             out.append(("missing", "live words", ready.reason if ready else "the moonshine plugin is not there"))
         return out
 
+    def _agents(self):
+        from stemsight.settings import SettingsError, load
+
+        try:
+            folders = load().folders
+        except SettingsError as e:
+            return ("problem", "agents", str(e))
+        return ("ok", "agents", f"stemsight mcp may use {', '.join(folders) or '~/StemSight, or the folders you name with --allow'}")
+
     def _checks(self, service, ctx):
         from stemsight.engine.offline import devices
         from stemsight.ingest import files
@@ -94,7 +103,10 @@ class Doctor(CommandPlugin):
             out.append(("missing", "deep analysis", "; ".join(why) or "run: pip install 'stemsight[deep]'"))
         speech, why = usable("asr_dictation")
         out.append(("ok", "speech", ", ".join(speech)) if speech else ("missing", "speech", "; ".join(why) or "run: pip install 'stemsight[asr]'"))
-        out += self._live(service, ctx)
+        out += [*self._live(service, ctx), self._agents()]
+        connectors, why = usable("connectors")
+        out += [("ok", "connectors", ", ".join(connectors))] if connectors else []
+        out += [("missing", "connector", reason) for reason in why]
         out.append(("ok", "plugins", f"{len(registry.entries)} loaded"))
         out += [("problem", p.kind, f"{p.location}: {p.message}") for p in registry.problems]
         return out

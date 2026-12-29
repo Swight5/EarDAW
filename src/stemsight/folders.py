@@ -80,12 +80,23 @@ class Folders:
                 return p
         raise NotAllowed(f"{path} does not exist")
 
-    def new(self, path: str | Path) -> Path:
-        """Where something new may be written as `path`."""
+    def new(self, path: str | Path, project_itself: bool = False) -> Path:
+        """Where something new may be written as `path`. With `project_itself`, that may also be a project that is there already."""
         place = self._inside(path)[0]
         if place in self.roots:
             raise NotAllowed(f"{path} is an allowed folder itself; name something in it")
         project = project_around(place)
+        if project_itself and project and place == project and not project_around(project.parent):
+            return place
         if project and (place == project or place.relative_to(project).parts[0] != RENDERS or place == project / RENDERS):
             raise NotAllowed(f"inside a project, only its {RENDERS} folder can be written: {project / RENDERS}")
         return place
+
+
+def allowed(given: Iterable[str | Path], settings: Iterable[str]) -> Folders:
+    """The folders for a program: those named at its start and in the settings, or else one of its own, ~/StemSight."""
+    if named := [*given, *settings]:
+        return Folders.of(named)
+    own = Path.home() / "StemSight"
+    own.mkdir(exist_ok=True)
+    return Folders.of([own])

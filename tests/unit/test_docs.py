@@ -153,6 +153,17 @@ def test_the_plugin_interface_in_the_architecture_is_the_real_one():
     assert len(real) > 20 and {k: v for k, v in real.items() if shown.get(k) != v} == {} and set(shown) == set(real)
 
 
+def test_the_tools_for_agents_in_the_architecture_are_the_real_ones():
+    from stemsight.mcp.tools import Tools
+    from stemsight.service import SceneService
+
+    text = (ROOT / "docs/ARCHITECTURE.md").read_text("utf-8")
+    told = dict(re.findall(r"^\| `([a-z_]+)\(([^)`]*)\)` \|", text, re.M))
+    real = {t.name: ", ".join(n + ("" if f.is_required() else "?") for n, f in t.args.model_fields.items()) for t in Tools(SceneService()).all()}
+    sort = lambda tools: {name: sorted(filter(None, args.split(", "))) for name, args in tools.items()}  # noqa: E731
+    assert sort(told) == sort(real)
+
+
 def test_every_test_named_in_the_docs_exists():
     known = {f.name: set(re.findall(r"^\s*(?:def|class) (\w+)", f.read_text("utf-8"), re.M)) for d in ("tests", "plugins") for f in (ROOT / d).rglob("test_*.py")}
     named = {m for page in PAGES for m in re.findall(r"`(test_\w+\.py)(?:::(\w+))?`", page.read_text("utf-8"))}

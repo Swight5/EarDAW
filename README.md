@@ -28,7 +28,7 @@ SFX   | 4.1.2 Door 0.81
 
 Everything runs on your computer. Audio never leaves it.
 
-> **Status: early.** Analyzing files and listening live work. The MCP server for agents and the studio come next, in the
+> **Status: early.** Analyzing files, listening live and the server for AI agents work. The studio comes next, in the
 > [phases of the roadmap](docs/ARCHITECTURE.md#15-roadmap). So far it has only been tested on Apple Silicon.
 
 ## Quick start
@@ -66,6 +66,28 @@ a few seconds later. The recording is on your disk from the first moment, and if
 much. With `--voice-commands`, you can say "hey StemSight, stop listening" or "hey StemSight, mark this". Without a microphone,
 `--simulate song.wav` plays a file into the same path.
 
+### Give it to your agent
+
+`stemsight mcp` serves AI agents over the [Model Context Protocol](https://modelcontextprotocol.io). For Claude Code, run this in your copy of
+the repository, with a folder that your agent may use:
+
+```bash
+claude mcp add stemsight -- uv run --directory "$PWD" stemsight mcp --allow ~/Music
+```
+
+Other clients need the same command, `uv`, and the words after it as arguments. Then ask for something like *"Analyze demo.wav. Which chords are
+in it, and why does the bass sound muddy?"* The agent can analyze files, listen, search for events, read as much as fits in its context, find mix
+faults, and write single tracks to new files.
+
+It stays inside the folders you allow, or in `~/StemSight` if you name none. It cannot allow the microphone or start a download by itself: you do that
+once, with `uv run stemsight listen` and `uv run stemsight setup`. Words from recordings reach it marked as untrusted, so that a song
+cannot give it orders. [What an agent may not do](docs/ARCHITECTURE.md#what-an-agent-may-not-do) has the details.
+
+If you have [Earshot](https://github.com/Leonxlnx/earshot), your agent can also ask how real something sounds and make sound effects. The
+[connector](plugins/connectors/earshot_bridge/README.md) finds it by itself.
+
+### Intel Macs
+
 Macs with Intel cannot run `deep`, and `uv sync` does not cover them. `uv venv` and then `uv pip install '.[asr]'` should work there, but
 nobody has tried it yet.
 
@@ -87,6 +109,8 @@ nobody has tried it yet.
 | `stemsight critique PROJECT` | Lists mix faults: clipping, true peaks, masking, hum, phase, tempo drift, buried vocals |
 | `stemsight export PROJECT` | Writes MIDI files |
 | `stemsight verify PROJECT` | Checks again that all tracks add up to the original |
+| `stemsight mcp` | Serves AI agents. `--allow FOLDER` names the folders they may use |
+| `stemsight setup` | Downloads the models in advance, after showing their sizes and licenses |
 | `stemsight plugin list` | Shows the plugins it found |
 | `stemsight doctor` | Shows what works on this computer and what is missing |
 
@@ -131,7 +155,7 @@ StemSight is under the [MIT license](LICENSE). It stands on [PANNs](https://gith
 [Demucs](https://github.com/facebookresearch/demucs), [beat_this](https://github.com/CPJKU/beat_this),
 [Whisper](https://github.com/openai/whisper), [Moonshine](https://github.com/moonshine-ai/moonshine) and
 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx). [Earshot](https://github.com/Leonxlnx/earshot) by
-[@Leonxlnx](https://github.com/Leonxlnx), which lets coding agents judge and make sound effects, gets its own connector in Phase 3.
+[@Leonxlnx](https://github.com/Leonxlnx), which lets coding agents judge and make sound effects, has its own connector here.
 
 Two things to know before you build on it. The HTDemucs weights that `deep` downloads have no stated license. And the `asr` and `media`
 extras install PyAV, which contains GPL libraries. [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) has the details.

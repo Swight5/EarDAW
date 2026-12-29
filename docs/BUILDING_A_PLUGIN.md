@@ -9,7 +9,7 @@ connection, a command, a theme or a speech recognizer without touching StemSight
 | `classifiers` | `ClassifierPlugin` | Names a sound | Always, with every other classifier | [spectral_rules](../plugins/classifiers/spectral_rules/README.md) |
 | `separators` | `SeparatorPlugin` | Splits a mix into stems | `stemsight analyze FILE --separator ID` | [dsp_hpss](../plugins/separators/dsp_hpss/README.md) |
 | `asr_dictation` | `TranscriberPlugin` | Turns speech into words | `stemsight analyze FILE --transcriber ID` | [faster_whisper](../plugins/asr_dictation/faster_whisper/README.md) |
-| `connectors` | `ConnectorPlugin` | Tells another program what is going on | `stemsight analyze FILE --connect ID` | [jsonl_stream](../plugins/connectors/jsonl_stream/README.md) |
+| `connectors` | `ConnectorPlugin` | Tells another program what is going on, or gives agents new tools | `stemsight analyze FILE --connect ID`, `stemsight mcp` | [jsonl_stream](../plugins/connectors/jsonl_stream/README.md), [earshot_bridge](../plugins/connectors/earshot_bridge/README.md) |
 | `commands` | `CommandPlugin` | Adds `stemsight YOURNAME` | By its name | [doctor](../plugins/commands/doctor/README.md) |
 | `themes` | none, just JSON | Colors for the Studio UI | In the UI, which comes in Phase 4 | [midnight](../plugins/themes/midnight/README.md) |
 
@@ -84,7 +84,7 @@ Add a short `README.md` that says what it does, what it needs and what it cannot
 | `SeparatorContract` | Every stem has the mix's exact shape and rate, no NaN, silence stays silent, the same input gives the same output, very short audio works, and the residual rule holds |
 | `ClassifierContract` | Labels are the ones you declared, confidences lie between 0 and 1, spans lie inside the audio |
 | `ExporterContract` | Files land inside `dest`, are not empty, and the project itself is unchanged |
-| `ConnectorContract` | `stop()` is safe without `start()` |
+| `ConnectorContract` | `stop()` is safe without `start()`, and tools for agents have a description, strict arguments and complete answers |
 | `CommandContract` | It has a valid name and a help text |
 | `ThemeContract` | Every color is there and looks like `#1a2b3c` |
 | `TranscriberContract` | Code and weights are MIT or Apache-2.0; no speech in means no text out |
@@ -104,6 +104,9 @@ Em, G, D and A, five sung words, a door and one unexplained hiss. The `project` 
   `audio(track)`. See [the project format](SCHEMA.md).
 - **Connectors** call `service.subscribe(listener)` in `start` and leave again in `stop`. The listener gets a dictionary with a
   `type` and must not block for long. If it fails, StemSight notes the problem and finishes the analysis.
+  A connector can also return `AgentTool`s from `tools`, which `stemsight mcp` then offers to agents. Agents see them even where the plugin
+  is unavailable, so describing them must be quick. Forbid unknown arguments, give every field that may be empty the default `None`,
+  open projects through `service`, and write new files only to a project's `renders/` folder.
 - **Commands** get their arguments as a list and return an exit code: 0 for success, 1 for failure, 2 for wrong usage.
 - **Themes** have a `theme.json` and no Python. Leave out `class`, and add `version` and `license` to `plugin.toml`.
 - **Transcribers** transcribe only the `regions` they are given, and report times in samples of `audio`. Say with `timing`

@@ -122,6 +122,7 @@ class LiveSession:
         self.options = options or Options()
         self.registry = registry or Registry({}, [])
         self.id, self.entry_point = uuid.uuid4().hex[:12], entry_point
+        self.project_id = f"live-{self.id}"
         self.refiner: Any = Refiner(self.options, self.registry, lambda stage, fraction: publish("analysis_progress", stage=stage, fraction=round(fraction, 3)))
         self.gate = Gate(self.live.wake_phrase, source.kind)
         self.stopped_by: StoppedBy | None = None
@@ -173,7 +174,7 @@ class LiveSession:
         self.log = Log(self.root / "log.jsonl", session_id=self.id, entry_point=self.entry_point)
         spool = Spool(self.root / "original.wav", sr, self.source.channels)
         source = CaptureSource(kind=self.source.kind, name=self.source.name)
-        self.scene = LiveScene(self.root, spool, source, f"live-{self.id}", self.options.quality)
+        self.scene = LiveScene(self.root, spool, source, self.project_id, self.options.quality)
         limit = None if self.live.max_minutes is None else self.live.max_minutes * 60
         self.recorder = Recorder(spool, self.live.ring_sec, limit, self._on_audio, self._on_gap)
         threads: list[threading.Thread] = []
@@ -182,7 +183,7 @@ class LiveSession:
             dictation = self._prepare()
             self.tidy()
             self.log("session_started", source=self.source.kind, sample_rate=sr, channels=self.source.channels, quality=self.options.quality, warm_up_sec=round(time.monotonic() - begun, 2), dictation=dictation is not None, wake_phrase=self.wake is not None)  # fmt: skip
-            self._publish("listen_started", path=str(self.root), device=self.source.name, sample_rate=sr, max_minutes=self.live.max_minutes)
+            self._publish("listen_started", path=str(self.root), project_id=self.project_id, device=self.source.name, sample_rate=sr, max_minutes=self.live.max_minutes)
             self.recorder.start()
             self.source.start(self.recorder.callback, lambda: self.stop("user" if self.source.kind == "file" else "device_gone"))
             for name, work in (("drafts", lambda: self._pass_a(dictation)), ("refine", self._pass_b)):

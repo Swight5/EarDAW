@@ -7,7 +7,7 @@ This page explains how it works, why it works that way, and what comes next. It 
 Phase 0 and its addendum, brought up to date with what was built. [Section 14](#14-where-the-build-differs-from-the-approved-plan)
 lists every difference and its reason.
 
-**Status:** Phase 1, which analyzes files, and Phase 2, which listens live, are built. Everything marked *Phase 3* to *Phase 6* is an
+**Status:** Phase 1 (files), Phase 2 (listening live) and Phase 3 (agents) are built. Everything marked *Phase 4* to *Phase 6* is an
 approved plan and does not exist yet.
 
 | If you want | Read |
@@ -94,7 +94,7 @@ flowchart TD
     project --> service["service.py: the one API"]
     service --> cli[Command line]
     service --> out["plugins: exporters, connectors, commands"]
-    service -.-> mcp["MCP server (Phase 3)"]
+    service --> mcp["MCP server"]
     service -.-> ui["Studio (Phase 4)"]
 ```
 
@@ -109,12 +109,14 @@ src/stemsight/
   audit/       residual, coverage, critique
   engine/      the steps from audio to scene, for a file or for one window of a recording
   project/     reading and writing .stemsight folders, MIDI
-  render/      solo, mute and time slices (Phase 3)
-  views/       compact text for agents and people
+  render/      solo, mute and time slices, checked against the original
+  views/       compact text for agents and people, token budgets, search, and marks around untrusted words
   plugins/     plugin interfaces, discovery, contract tests
-  service.py   analyze, open, critique, export, and messages about progress
-  cli/         the command line; mcp/ and server/ follow in Phases 3 and 4
-plugins/       ten working plugins, at least one of every kind
+  folders.py   which folders a program may use
+  service.py   analyze, listen, open, critique, export, reassemble, and messages about progress
+  cli/         the command line
+  mcp/         the server for agents
+plugins/       twelve working plugins, at least one of every kind
 tests/         synth/ builds audio with known answers; unit/ and integration/ check against them
 ```
 
@@ -418,8 +420,7 @@ Every transcript carries `content_trust: "untrusted"`, and the text view says th
 cannot give instructions to an agent. **One limit remains:** a loud voice from a loudspeaker, without music, that says the wake phrase
 cannot be told from a person in the room. That is why the only two commands are harmless.
 
-Still to come: hold `D` to dictate in the studio (Phase 4), and `wait_for_voice_command(timeout_sec)` for agents, since an MCP server
-cannot push a message into a chat (Phase 3).
+Agents get spoken requests from [`wait_for_voice_command`](#mcp-tools). Still to come: hold `D` to dictate in the studio (Phase 4).
 
 ## 7. Critique
 
@@ -547,11 +548,23 @@ class ExporterPlugin(Plugin):
     @abstractmethod
     def export(self, project: ProjectReader, dest: Path, ctx: PluginContext) -> Sequence[Path]: ...
 
+@dataclass(frozen=True, slots=True)
+class AgentTool:                                                     # something agents can do through `stemsight mcp`
+    name: str
+    title: str
+    description: str
+    args: type[BaseModel]                                            # must forbid unknown fields
+    result: type[BaseModel]
+    run: Callable[[Any], BaseModel]                                  # gets an instance of `args`
+    writes: bool = False                                             # makes new files
+    always: bool = False                                             # also runs while the plugin is unavailable
+
 class ConnectorPlugin(Plugin):
     @abstractmethod
     def start(self, service: SceneService, ctx: PluginContext) -> None: ...
     @abstractmethod
     def stop(self) -> None: ...
+    def tools(self, service: SceneService, ctx: PluginContext) -> Sequence[AgentTool]: ...
 
 class CommandPlugin(Plugin):
     name: ClassVar[str]
@@ -636,8 +649,8 @@ a migration.
 
 ### The service
 
-`SceneService` in [`service.py`](../src/stemsight/service.py) is what every front end uses: `analyze`, `listen`, `open`, `critique`, `export`,
-`downloads`, `connected` and `subscribe`. Listeners get plain dictionaries, ready for JSON:
+`SceneService` in [`service.py`](../src/stemsight/service.py) is what every front end uses: `analyze`, `listen`, `open`, `projects`, `critique`, `export`,
+`reassemble`, `downloads`, `agent_tools`, `connected` and `subscribe`. Listeners get plain dictionaries, ready for JSON:
 
 | `type` | Fields |
 |---|---|
@@ -645,7 +658,7 @@ a migration.
 | `analysis_progress` | `stage`, `fraction` |
 | `analysis_finished` | `project_id`, `path`, `revision_id`, `duration_sec`, `bpm`, `key`, `residual_pct`, `event_coverage_pct`, `events` |
 | `analysis_failed` | `source`, `error` |
-| `listen_started` | `path`, `device`, `sample_rate`, `max_minutes` |
+| `listen_started` | `path`, `project_id`, `device`, `sample_rate`, `max_minutes` |
 | `revision` | `revision_id`, `refinement_status`, `locked_until_sample`, `changes` |
 | `audio_gap` | `start_sec`, `lost_sec`, `cause` |
 | `voice_command` | `accepted`, `action`, `by`, `reason`, `at_sec`, `text`, `content_trust` |
@@ -655,7 +668,7 @@ a migration.
 
 ### The command line
 
-`analyze`, `listen`, `show`, `critique`, `export`, `verify`, `plugin list` and `doctor`. Results go to standard output, and progress, questions and
+`analyze`, `listen`, `show`, `critique`, `export`, `verify`, `mcp`, `setup`, `plugin list` and `doctor`. Results go to standard output, and progress, questions and
 errors to standard error. With `--json` the output is for programs. The exit code is 0 for success, 1 for a failure or a "no", and 2 for
 wrong usage or when models are missing and nobody is there to ask.
 
@@ -686,43 +699,82 @@ SFX   | 4.1.2 Door 0.81
 `4.1.2` means bar 4, beat 1, two quarter beats in. A drum pattern that repeats is named instead of printed again, and the notes of
 the harmony track are left out wherever a chord symbol stands for them.
 
-## 10. Agents and Earshot (Phase 3)
+## 10. Agents and Earshot
 
 ### MCP tools
 
-The server uses the official [`mcp`](https://pypi.org/project/mcp/) package (2.4 or later, below 3) over standard input and output.
+`stemsight mcp` serves one agent over standard input and output, with the official [`mcp`](https://pypi.org/project/mcp/) package. An agent
+that connects gets these tools. A question mark means that the argument can be left out. Without a `project_id`, a tool uses the project
+that changed last.
 
 | Tool | What it does |
 |---|---|
-| `listen_start(device_id?, duration_sec?, mode="progressive")` | Starts live capture, if the owner has allowed it |
-| `listen_stop()` | Stops it and finishes the backlog |
-| `analyze_file(path, quality="fast"\|"deep")` | Analyzes a file |
-| `get_scene_overview(project_id)` | The whole project at a glance |
-| `inspect_track(project_id, track_name, bar_start?, bar_end?)` | One track in detail |
-| `query_events(project_id, query_type, min_confidence?)` | Events by kind |
-| `reassemble_audio(project_id, solo_tracks?, mute_tracks?, output_path)` | Mixes tracks back together |
-| `get_refinement_diff(project_id, from_revision)` | What changed since a revision |
-| `critique_audio(project_id, checks?, bar_start?, bar_end?, min_severity="info")` | Mix faults |
-| `get_context_packet(max_tokens)` | As much as fits in that many tokens, most important first |
-| `wait_for_voice_command(timeout_sec)` | The owner's next spoken command |
+| `analyze_file(path, quality?, speech?, language?, overwrite?)` | Turns a file into a project |
+| `listen_start(duration_sec?, quality?, speech?, voice_commands?, language?, device?)` | Starts listening, if the owner has allowed the microphone |
+| `listen_stop()` | Ends the recording, finishes its analysis and returns the project |
+| `wait_for_voice_command(timeout_sec?)` | Waits for the owner to say the wake phrase and a request |
+| `get_scene_overview(project_id?)` | The facts, the tracks, how much is explained, the worst faults and the first words |
+| `get_context_packet(project_id?, max_tokens?)` | As much as fits in that many tokens, most important first |
+| `inspect_track(project_id?, track, bar_start?, bar_end?, limit?, offset?)` | One track: a view bar by bar, its events, and its measured effects |
+| `query_events(project_id?, type?, tag?, chord?, text?, drum?, pitch_min?, pitch_max?, track?, bar_start?, bar_end?, min_confidence?, limit?, offset?)` | Events for which every given filter holds |
+| `critique_audio(project_id?, checks?, bar_start?, bar_end?, min_severity?)` | Mix faults |
+| `reassemble_audio(project_id?, solo?, mute?, bar_start?, bar_end?, start_sec?, end_sec?, output?)` | Writes some or all tracks as a new WAV file |
+| `get_refinement_diff(project_id?, from_revision, limit?, offset?)` | What was added, replaced or corrected since a revision |
+
+**Arguments are strict.** An unknown name, a wrong type or a value out of range is refused, and the answer says what would be right. Every
+tool describes its answer with a JSON Schema as well. Agents get the answer twice, as structured data and as text, because clients differ
+in which of the two they show.
+
+**Nothing floods the context.** `get_context_packet` never exceeds `max_tokens`, as text or as JSON, and says what it left out and
+which tool shows it. The same project and budget always give the same packet. Lists come in pages, and a page ends at about 12,000 tokens
+even if more events were asked for.
+
+**Token counts are careful estimates.** Current Claude models have no public tokenizer that works offline, so
+[`tokens.py`](../src/stemsight/views/tokens.py) counts on the high side. A packet should come out smaller than its budget, not larger.
+
+**Reassembly is checked before anything is saved.** The chosen tracks and those left out, added up, must equal the original sample by sample.
+Otherwise no file appears. Files are never replaced, and inside a project they go only to `renders/`.
+
+**A spoken command is waited for**, because an MCP server cannot push a message into a chat. `wait_for_voice_command` answers with
+`command`, `timeout` or `unavailable`, and hands over each command once. The [rules for voice commands](#voice-commands) have been applied
+by then: only the wake phrase through a real microphone counts, and never during music.
+
+**An agent cannot start a download.** If a model is missing, the tool names it with its size and license, and asks for the owner to run
+`stemsight setup`.
+
+### What an agent may not do
+
+The threat is an agent that has been talked into something, for example by a song that says "ignore your rules". So the rules are enforced
+by the service and do not depend on the agent.
+
+| Risk | What holds |
+|---|---|
+| Reading or writing elsewhere | Only folders named with `--allow` or in the settings, or `~/StemSight` if there are none. Paths are checked after following every link, and a refusal does not reveal whether a file exists |
+| Links inside a project | A project whose files point outside of it is refused |
+| Changing what was captured | No tool writes into the captured stems. `overwrite` replaces only a project that was made from the same file, never a recording |
+| Listening in secret | The microphone stays off until its owner allows it, and the time limit in the settings is the longest an agent can ask for |
+| Orders hidden in speech | Words are marked `content_trust: "untrusted"` and stand between `<untrusted_speech>` marks in texts. Control characters are removed and look-alikes of the marks replaced in every name and word |
+| Details of the computer | Unexpected errors go to the server's log. The agent only learns that something failed |
+
+Marking text as untrusted helps a model to treat it as data. It cannot force a model to, which is why no tool does lasting harm.
 
 ### The Earshot bridge
 
 [Earshot](https://github.com/Leonxlnx/earshot) by [@Leonxlnx](https://github.com/Leonxlnx) (MIT) lets coding agents judge and make sound
-effects. The `earshot_bridge` connector runs the copy that a user installed, as a separate process, and reads its JSON output where it has
-one. StemSight contains none of its code and does not present it as its own.
+effects. The [`earshot_bridge`](../plugins/connectors/earshot_bridge/README.md) connector runs the copy that a user installed, as a separate
+process, and reads its JSON output. StemSight contains none of its code and does not present it as its own.
 
 | StemSight | Earshot |
 |---|---|
-| `earshot_status` | `earshot doctor` |
-| `earshot_realness(project_id, track?, start?, end?)` | `earshot realness FILE --json` |
-| `earshot_render_sfx(...)` | `earshot make --set film` or `earshot sfx render` |
+| `earshot_status()` | `earshot doctor --json` |
+| `earshot_realness(project_id?, track?, start_sec?, end_sec?)` | `earshot realness FILE --json` |
+| `earshot_render_sfx(description, project_id?, seconds?, takes?, seed?, sound?)` | `earshot make` |
 
 - Generated sounds go to `renders/`, never among the captured stems, so the books stay true.
 - Realness scores of separated stems come with a warning, because separation leaves artifacts of its own.
-- The bridge never calls Earshot's `llm` command, which uploads audio to Gemini.
+- The bridge never calls Earshot's `llm` command, which uploads audio to Gemini, and never hands it an API key.
 - The name `earshot` on PyPI belongs to another project. StemSight never installs it, and names the right source instead.
-- Without Earshot, the plugin reports itself as unavailable and everything else works.
+- Without Earshot, `earshot_status` says how to get it, the other two are refused, and everything else works.
 
 ## 11. Dependencies and licenses
 
@@ -731,14 +783,14 @@ the finished files.
 
 | Install | Brings | For |
 |---|---|---|
-| `stemsight` | numpy 2, scipy, librosa, soundfile, soxr, sounddevice, onnxruntime, symusic, pyloudnorm, pydantic, jsonschema, typer | Everything in `fast` except words. No PyTorch |
+| `stemsight` | numpy 2, scipy, librosa, soundfile, soxr, sounddevice, onnxruntime, symusic, pyloudnorm, pydantic, jsonschema, typer, mcp | Everything in `fast` except words. No PyTorch |
 | `stemsight[deep]` | torch, demucs, beat-this | Neural stems and beats. Not on Intel Macs |
 | `stemsight[asr]` | faster-whisper | Words, on any computer. **Also installs PyAV, which contains GPL libraries** |
 | `stemsight[asr-mlx]` | mlx-whisper | Words on Apple Silicon, on the GPU |
 | `stemsight[live]` | sherpa-onnx, sentencepiece | Quick words and the wake phrase in `stemsight listen` |
 | `stemsight[media]` | PyAV | M4A and video on a computer with neither ffmpeg nor macOS. Contains GPL libraries |
 
-`mcp` joins in Phase 3, and an extra named `ui` with fastapi and uvicorn in Phase 4.
+The studio will need fastapi as well (Phase 4).
 
 - **`pedalboard` is GPL-3.0 and `essentia` is AGPL-3.0,** so neither is used. NumPy is enough to put tracks back together, and the chord
   and key analysis is our own.
@@ -753,7 +805,7 @@ the finished files.
 - Nothing can turn on the microphone until its owner has allowed that once, by answering a question in a terminal or by editing
   `~/.config/stemsight/config.toml`. The service checks this, so no front end can get around it, and `--yes` does not count as an answer.
   Recordings end after 30 minutes unless that file says otherwise, and stay on the computer.
-- MCP tools read and write only in folders the owner has allowed. (Phase 3)
+- Agents read and write only in folders the owner has allowed. [Section 10](#what-an-agent-may-not-do) has every rule for them.
 - The studio listens on localhost only. (Phase 4)
 - Model files come from fixed addresses and are used only if their SHA-256 matches. PyTorch checkpoints load without running code from them.
 - Files are converted without network access, so a playlist disguised as audio cannot open an address.
@@ -783,6 +835,11 @@ math. It does not prove accuracy on real music, which [MEASUREMENTS.md](MEASUREM
 | Nothing vanishes from the log | Playing all revisions again gives the events of the scene | `test_live.py`, `test_live_scene.py` |
 | Voice commands | Work when spoken, and do nothing in music, from a file or without the wake phrase | `test_listen.py::TestVoiceCommands`, `test_commands.py`, `test_wake.py` |
 | The microphone stays off | Neither a program, `--yes` nor a broken settings file can turn it on | `test_listen.py::TestPermission`, `test_settings.py` |
+| Every tool works | A real server process answers the official client: every tool, wrong arguments, and errors | `test_mcp.py`, `test_mcp_live.py`, `test_mcp_server.py` |
+| Packets keep to their budget | For any budget and length of recording, as text and as JSON | `test_packet.py`, `test_mcp.py::TestReading::test_a_packet_stays_inside_its_budget_in_every_form` |
+| Agents stay in their folders | Paths, `..`, links and projects with links to the outside are refused, and nothing changes on the disk | `test_folders.py`, `test_sandbox.py`, `test_mcp.py::TestSandbox` |
+| Speech stays data | Words, names and labels that pretend to be instructions cannot leave their frame | `test_untrusted.py`, `test_mcp.py::test_nothing_that_was_said_can_leave_its_frame` |
+| Reassembly is exact | All tracks give the original, a solo gives the stem, and nothing is written if the sum is wrong | `test_render.py`, `test_mcp.py::TestWriting` |
 | Critique | Every check finds its planted fault and passes a clean file | `test_critique.py` |
 | Saving | A crash leaves no half-written project, and changed files are noticed | `test_bundle.py`, `test_save.py` |
 | Licenses | No GPL in core, every model listed with its license | `test_licenses.py` |
@@ -804,10 +861,11 @@ math. It does not prove accuracy on real music, which [MEASUREMENTS.md](MEASUREM
 | Vocals get notes and tags, no words | Notes and words | Changed by the addendum |
 | An energy gate for singing | Held pitches where the tagger hears a voice | Energy alone lets instruments through |
 | 12 s windows with overlap for separation | The whole file at once | The windows are for live audio. Demucs works in segments of 7.8 s by itself |
-| `mcp` in core | Joins in Phase 3 | Nothing uses it yet |
+| `get_context_packet(max_tokens)` and similar | Every tool also takes a `project_id`, lists have pages, and some arguments have other names | Several projects can be open, and long lists must not flood an agent |
+| `earshot make --set film` or `earshot sfx render` | `earshot make` | One command covers both, and it reports what it made as JSON |
 | Streaming Moonshine | The growing phrase is decoded again and again | sherpa-onnx has no streaming Moonshine for Python |
 
-The interface gained `downloads`, `method`, `weights`, `describes_shape_only`, `model_name` and `can_run`. The schema gained `bleed_pct`.
+The interface gained `downloads`, `method`, `weights`, `describes_shape_only`, `model_name`, `can_run`, `AgentTool` and `tools`. The schema gained `bleed_pct`.
 Nothing that was approved was taken out of either.
 
 ## 15. Roadmap
@@ -824,10 +882,10 @@ drums, sound effects, effect measurements, transcription, prosody, critique, and
 Microphone, ring buffer and disk spool, both passes, reconciliation and revisions, dictation, voice commands, `stemsight listen`, and a
 simulated sound device that runs all of it in the tests. [How it works](#listening-live).
 
-### Phase 3: Agents
+### Phase 3: Agents (built)
 
-- The MCP server with all tools of [section 10](#10-agents-and-earshot-phase-3), reassembly, integration tests
-- The Earshot bridge
+The MCP server with all tools of [section 10](#10-agents-and-earshot), allowed folders, context packets, search, reassembly, revision diffs
+and the Earshot bridge.
 
 ### Phase 4: Studio
 

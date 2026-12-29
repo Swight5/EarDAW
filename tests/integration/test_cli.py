@@ -12,6 +12,7 @@ from typer.testing import CliRunner
 
 from stemsight.audit.critique import critique
 from stemsight.cli import app
+from stemsight.models.weights import MANIFEST
 from stemsight.plugins.testing import sample_analysis
 from stemsight.project import ProjectReader, read_float_wav, save_project, write_float_wav
 from stemsight.views import compact
@@ -210,3 +211,35 @@ def test_the_installed_program():
     assert r.returncode == 0 and r.stdout.startswith("StemSight ")
     r = subprocess.run([sys.executable, "-m", "stemsight", "nonsense"], capture_output=True, text=True, timeout=60)
     assert r.returncode == 2 and "nonsense" in r.stderr
+
+
+class TestSetup:
+    """Fetches models in advance, because agents may not do it themselves."""
+
+    @pytest.fixture
+    def fetched(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("STEMSIGHT_CACHE", str(tmp_path))
+        monkeypatch.setenv("STEMSIGHT_OFFLINE", "0")
+        got = []
+        monkeypatch.setattr("stemsight.models.weights.fetch", lambda w, cache, progress: (got.append(w.name), progress(1.0)))
+        monkeypatch.setattr("stemsight.service.SceneService.downloads", lambda self, options, live=None: [MANIFEST["htdemucs.safetensors"]] if options.quality == "deep" and not got else [])
+        return got
+
+    def test_nothing_is_fetched_before_somebody_agreed(self, fetched):
+        r = run("setup", "--quality", "deep")
+        assert r.exit_code == 2 and fetched == [] and "htdemucs" in r.stderr and "84 MB" in r.stderr and "license not stated" in r.stderr
+        assert "--yes" in r.stderr and "--no-speech" not in r.stderr, "setup has no such option"
+
+    def test_with_consent_it_fetches_exactly_that(self, fetched):
+        r = run("setup", "--quality", "deep", "--yes")
+        assert r.exit_code == 0 and fetched == ["htdemucs.safetensors"] and "Everything is here" in r.stdout
+
+    def test_when_nothing_is_missing(self, fetched):
+        r = run("setup")
+        assert r.exit_code == 0 and fetched == [] and "Everything is here" in r.stdout
+
+
+def test_an_agent_server_refuses_a_folder_that_is_not_there(tmp_path, monkeypatch):
+    monkeypatch.setenv("STEMSIGHT_CONFIG", str(tmp_path / "config.toml"))
+    r = run("mcp", "--allow", tmp_path / "missing")
+    assert r.exit_code == 1 and "missing" in r.stderr and r.stdout == ""
