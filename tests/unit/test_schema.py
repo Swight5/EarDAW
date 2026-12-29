@@ -1,6 +1,9 @@
 import copy
+import json
+from importlib import resources
 
 import pytest
+from jsonschema import Draft202012Validator
 from pydantic import ValidationError
 
 from stemsight.schema import (
@@ -71,3 +74,10 @@ def test_semantic_rules_json_schema_cannot_express(mutate, message):
 def test_unknown_fields_are_rejected():
     with pytest.raises(ValidationError):
         Track(name="x", role="drums", surprise=1)
+
+
+@pytest.mark.parametrize("name", ["scene", "critique", "revision"])
+def test_every_schema_has_a_permanent_name_that_needs_no_domain(name):
+    schema = json.loads(resources.files("stemsight.schema").joinpath(f"{name}.schema.json").read_text("utf-8"))
+    assert schema["$id"] == f"urn:stemsight:schema:{name}:{Scene.model_fields['schema_version'].default}"
+    Draft202012Validator.check_schema(schema)

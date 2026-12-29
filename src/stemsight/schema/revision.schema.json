@@ -1,6 +1,6 @@
 {
  "$schema": "https://json-schema.org/draft/2020-12/schema",
- "$id": "https://stemsight.dev/schema/revision/1.0.0.json",
+ "$id": "urn:stemsight:schema:revision:1.0.0",
  "title": "RevisionDiff",
  "type": "object",
  "additionalProperties": false,
