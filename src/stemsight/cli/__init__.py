@@ -526,6 +526,7 @@ def ui(
     allow: Annotated[list[Path] | None, typer.Option(metavar="FOLDER", help="Show the projects in this folder. Can be repeated.  [default: folders in the settings, else ~/StemSight]", show_default=False)] = None,
     port: Annotated[int | None, typer.Option(min=0, max=65535, help="Port on this computer.  [default: 8420, or a free one if that is taken]", show_default=False)] = None,
     simulate: Annotated[Path | None, typer.Option(metavar="FILE", help="Play this audio file when you press L, instead of using a microphone.")] = None,
+    theme: Annotated[str, typer.Option(metavar="ID", help="The theme plugin that gives the colors.")] = "midnight",
     open_browser: Annotated[bool, typer.Option("--open/--no-open", help="Open the page in your browser.")] = True,
 ) -> None:
     """Open the studio in your browser: see, hear and search everything that was heard.
@@ -543,11 +544,11 @@ def ui(
             audio, name = load_audio(simulate), simulate.name
             source = lambda: Simulated(audio.samples, audio.sample_rate, name=name)  # noqa: E731
         try:
-            studio = Studio(service, PORT if port is None else port, source)
+            studio = Studio(service, PORT if port is None else port, source, theme)
         except OSError as e:
             if port is not None:
                 _fail(f"port {port} cannot be used: {e.strerror}")
-            studio = Studio(service, 0, source)
+            studio = Studio(service, 0, source, theme)
         typer.echo(f"The studio is at {studio.url}\nIt shows the projects in {', '.join(str(f) for f in service.folders.roots) if service.folders else ''}. Stop it with Ctrl-C.")
         if open_browser:
             threading.Timer(0.5, lambda: webbrowser.open(studio.url)).start()

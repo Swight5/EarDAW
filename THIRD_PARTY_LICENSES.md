@@ -50,6 +50,9 @@ These parts have licenses that ask for more than MIT does:
 The `live` extra adds [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) and [sentencepiece](https://github.com/google/sentencepiece),
 both Apache-2.0. The sherpa-onnx package contains a copy of ONNX Runtime, which is MIT.
 
+The studio's server uses [FastAPI](https://github.com/fastapi/fastapi) (MIT), and [Starlette](https://github.com/Kludex/starlette),
+[Uvicorn](https://github.com/Kludex/uvicorn) and [websockets](https://github.com/python-websockets/websockets) (all BSD-3-Clause).
+
 If you build a product that bundles StemSight, leave out `media` and `asr` or check that the GPL suits you. On Apple
 Silicon, `asr-mlx` transcribes speech without PyAV.
 

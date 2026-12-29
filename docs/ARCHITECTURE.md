@@ -7,8 +7,8 @@ This page explains how it works, why it works that way, and what comes next. It 
 Phase 0 and its addendum, brought up to date with what was built. [Section 14](#14-where-the-build-differs-from-the-approved-plan)
 lists every difference and its reason.
 
-**Status:** Phase 1 (files), Phase 2 (listening live) and Phase 3 (agents) are built. Everything marked *Phase 4* to *Phase 6* is an
-approved plan and does not exist yet.
+**Status:** Phases 1 to 4 are built: files, listening live, agents and the studio. Everything marked *Phase 5* or *Phase 6* is an approved
+plan and does not exist yet.
 
 | If you want | Read |
 |---|---|
@@ -95,7 +95,7 @@ flowchart TD
     service --> cli[Command line]
     service --> out["plugins: exporters, connectors, commands"]
     service --> mcp["MCP server"]
-    service -.-> ui["Studio (Phase 4)"]
+    service --> ui["Studio: local server and page"]
 ```
 
 ```
@@ -116,7 +116,10 @@ src/stemsight/
   service.py   analyze, listen, open, critique, export, reassemble, and messages about progress
   cli/         the command line
   mcp/         the server for agents
-plugins/       twelve working plugins, at least one of every kind
+  studio/      the studio's server, and static/ with its built page
+  demo/        the song that `stemsight demo` makes
+plugins/       sixteen working plugins, at least one of every kind
+ui/            the source of the studio's page: TypeScript, React, Canvas 2D
 tests/         synth/ builds audio with known answers; unit/ and integration/ check against them
 ```
 
@@ -420,7 +423,7 @@ Every transcript carries `content_trust: "untrusted"`, and the text view says th
 cannot give instructions to an agent. **One limit remains:** a loud voice from a loudspeaker, without music, that says the wake phrase
 cannot be told from a person in the room. That is why the only two commands are harmless.
 
-Agents get spoken requests from [`wait_for_voice_command`](#mcp-tools). Still to come: hold `D` to dictate in the studio (Phase 4).
+Agents get spoken requests from [`wait_for_voice_command`](#mcp-tools). In [the studio](#the-studio), hold `D`.
 
 ## 7. Critique
 
@@ -650,8 +653,8 @@ a migration.
 
 ### The service
 
-`SceneService` in [`service.py`](../src/stemsight/service.py) is what every front end uses: `analyze`, `listen`, `open`, `projects`, `critique`, `export`,
-`reassemble`, `downloads`, `agent_tools`, `connected` and `subscribe`. Listeners get plain dictionaries, ready for JSON:
+`SceneService` in [`service.py`](../src/stemsight/service.py) is what every front end uses: `analyze`, `listen`, `demo`, `open`, `projects`, `follow`,
+`search`, `packet`, `overview`, `critique`, `sound`, `peaks`, `export`, `reassemble`, `theme`, `downloads`, `agent_tools`, `connected` and `subscribe`. Listeners get plain dictionaries, ready for JSON:
 
 | `type` | Fields |
 |---|---|
@@ -669,9 +672,39 @@ a migration.
 
 ### The command line
 
-`analyze`, `listen`, `show`, `critique`, `export`, `verify`, `mcp`, `setup`, `plugin list` and `doctor`. Results go to standard output, and progress, questions and
+`analyze`, `listen`, `demo`, `ui`, `show`, `critique`, `export`, `verify`, `mcp`, `setup`, `plugin list` and `doctor`. Results go to standard output, and progress, questions and
 errors to standard error. With `--json` the output is for programs. The exit code is 0 for success, 1 for a failure or a "no", and 2 for
 wrong usage or when models are missing and nobody is there to ask.
+
+### The studio
+
+`stemsight ui` starts a small server and opens its page. Both only show what the service gives them.
+
+| Address | Gives |
+|---|---|
+| `GET /api/session` | Version, theme colors, microphone permission, wake phrase, exporters |
+| `GET /api/projects` | The projects in the allowed folders |
+| `GET /api/projects/ID/scene` | Frame, events of every track, critique |
+| `GET /api/projects/ID/packet`, `overview`, `search`, `critique` | The same answers that agents get |
+| `GET /api/projects/ID/audio/TRACK.wav` | A track or `original` as a 32-bit WAV, any part of it by HTTP `Range` |
+| `GET /api/projects/ID/peaks/TRACK` | Its outline, one low and one high value for every 256 samples |
+| `GET /api/projects/ID/renders/FILE` | An exported file, or a folder of them as ZIP |
+| `POST /api/projects/ID/export`, `render` | Writes new files into the project's `renders/` folder |
+| `POST /api/listen/start`, `stop`, `hold` | Recording, and command mode while `D` is held |
+| `WebSocket /api/live` | The service's messages, and every revision of the project on the screen, whoever writes it |
+
+**Who may ask.** The server listens on 127.0.0.1. It refuses any other `Host` name, so that a website cannot reach it under a name of
+its own, and any WebSocket or `POST` whose `Origin` is not its own page. Every `POST` also needs the header `X-StemSight`. Projects have IDs, never
+paths, and the [folder rules for agents](#what-an-agent-may-not-do) hold here too. The page may load nothing from elsewhere.
+
+**Playing.** All tracks play together from pieces of one second, each fetched by range and started on its exact sample, so that together they
+are the recording again. Solo and mute open and close a track within a few milliseconds. A jump or a loop fades from one place to the
+other in 8 ms, and what a jump needs is fetched before everything else. Loudness and true peak follow ITU-R BS.1770 and run beside the page, on the
+browser's audio thread.
+
+**Drawing.** The timeline is three canvases: one for what stays, one for events, one for what moves. Nothing is drawn while nothing
+changes. When a revision replaces a draft, the old event flies to the place of the new one, unless the system asks for less motion.
+Colors come from the [theme plugin](../plugins/themes/midnight/README.md) when the page starts.
 
 ### The view for agents
 
@@ -782,19 +815,19 @@ process, and reads its JSON output. StemSight contains none of its code and does
 
 ## 11. Dependencies and licenses
 
-Python 3.11 to 3.13, developed on 3.12 with [uv](https://docs.astral.sh/uv/). Node 24 will be needed only to build the studio, and users get
-the finished files.
+Python 3.11 to 3.13, developed on 3.12 with [uv](https://docs.astral.sh/uv/). Node is needed only to change the studio's page, which is
+built into the package.
 
 | Install | Brings | For |
 |---|---|---|
-| `stemsight` | numpy 2, scipy, librosa, soundfile, soxr, sounddevice, onnxruntime, symusic, pyloudnorm, pydantic, jsonschema, typer, mcp | Everything in `fast` except words. No PyTorch |
+| `stemsight` | numpy 2, scipy, librosa, soundfile, soxr, sounddevice, onnxruntime, symusic, pyloudnorm, pydantic, jsonschema, typer, mcp, fastapi, uvicorn, websockets | Everything in `fast` except words. No PyTorch |
 | `stemsight[deep]` | torch, demucs, beat-this | Neural stems and beats. Not on Intel Macs |
 | `stemsight[asr]` | faster-whisper | Words, on any computer. **Also installs PyAV, which contains GPL libraries** |
 | `stemsight[asr-mlx]` | mlx-whisper | Words on Apple Silicon, on the GPU |
 | `stemsight[live]` | sherpa-onnx, sentencepiece | Quick words and the wake phrase in `stemsight listen` |
 | `stemsight[media]` | PyAV | M4A and video on a computer with neither ffmpeg nor macOS. Contains GPL libraries |
 
-The studio will need fastapi as well (Phase 4).
+The page contains react (MIT), gsap, and the typefaces Archivo and IBM Plex Mono (OFL-1.1).
 
 - **`pedalboard` is GPL-3.0 and `essentia` is AGPL-3.0,** so neither is used. NumPy is enough to put tracks back together, and the chord
   and key analysis is our own.
@@ -802,6 +835,8 @@ The studio will need fastapi as well (Phase 4).
 - **HTDemucs weights** have no stated license. They are never bundled, the question before the download says so, and every project
   records it.
 - **PANNs weights** are CC BY 4.0 and are bundled with attribution. The MIT or Apache-2.0 rule covers speech plugins only.
+- **GSAP** is free to use, also commercially, but it is not open source, and its license says nothing about packages like this one that
+  pass it on. Only `ui/src/motion.ts` uses it, for three movements, so a few lines of our own could replace it.
 - LGPL parts, the full list and every license text are in [THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md).
 
 ## 12. Safety
@@ -810,7 +845,7 @@ The studio will need fastapi as well (Phase 4).
   `~/.config/stemsight/config.toml`. The service checks this, so no front end can get around it, and `--yes` does not count as an answer.
   Recordings end after 30 minutes unless that file says otherwise, and stay on the computer.
 - Agents read and write only in folders the owner has allowed. [Section 10](#what-an-agent-may-not-do) has every rule for them.
-- The studio listens on localhost only. (Phase 4)
+- The studio listens on 127.0.0.1 only, and answers only its own page. [Section 9](#the-studio) has the rules.
 - Model files come from fixed addresses and are used only if their SHA-256 matches. PyTorch checkpoints load without running code from them.
 - Files are converted without network access, so a playlist disguised as audio cannot open an address.
 - Everything a recording says, and every name in it, is data.
@@ -848,7 +883,27 @@ math. It does not prove accuracy on real music, which [MEASUREMENTS.md](MEASUREM
 | Saving | A crash leaves no half-written project, and changed files are noticed | `test_bundle.py`, `test_save.py` |
 | Licenses | No GPL in core, every model listed with its license | `test_licenses.py` |
 | Privacy | No file names the home folder of whoever made it | `test_privacy.py` |
+| The studio is for its owner only | Other hosts, other origins, requests without its header, paths and links to the outside are refused | `test_studio.py` |
+| Parts of a sound are exact | Any byte range of any track equals that part of the whole file | `test_studio.py`, `test_stream.py` |
+| Search understands what it says it does | Each kind of question finds the right events of a known song | `test_search.py` |
+| The demo keeps its promises | Same song every time, every event found, one planted fault and no other | `test_demo.py` |
+| Exports hold what the project says | Files are read back and compared: times, notes, tempo, words, budgets | the tests in each exporter's folder |
+| The page belongs to its source | It was built from what is in `ui/`, loads nothing from elsewhere, and brings its licenses | `test_studio_page.py` |
+| The studio works in a browser | See [below](#the-studio-in-a-browser) | `tools/check_studio.py` |
 | This documentation | Commands, options, links, fields, codes, examples and the interface above are real | `test_docs.py` |
+
+### The studio in a browser
+
+`tools/check_studio.py` makes the demo, starts the studio, and uses it in Chrome like a person would. It checks that
+
+- all tracks played together are the recording: the loudspeaker signal is compared with the file, sample by sample;
+- a loop adds no click at its seam, and a click on a chord, hit, word, sound, bar, part or fault loops exactly that, alone;
+- drafts of a live recording are replaced, and travel to their new place instead of jumping there;
+- every search from the plan finds what it should, all exporters deliver, and the theme's colors arrive;
+- [axe](https://github.com/dequelabs/axe-core) finds no accessibility fault, and nothing is cut off from 390 to 1440 pixels;
+- the browser reports no error, and how many pictures a second it draws.
+
+[MEASUREMENTS.md](MEASUREMENTS.md#4-the-studio) has the numbers.
 
 ## 14. Where the build differs from the approved plan
 
@@ -867,6 +922,8 @@ math. It does not prove accuracy on real music, which [MEASUREMENTS.md](MEASUREM
 | 12 s windows with overlap for separation | The whole file at once | The windows are for live audio. Demucs works in segments of 7.8 s by itself |
 | `get_context_packet(max_tokens)` and similar | Every tool also takes a `project_id`, lists have pages, and some arguments have other names | Several projects can be open, and long lists must not flood an agent |
 | `earshot make --set film` or `earshot sfx render` | `earshot make` | One command covers both, and it reports what it made as JSON |
+| Audiorective for meters and scrubbing, if it helps | Web Audio and Canvas directly | [Audiorective](https://github.com/rytho-ai/audiorective) is MIT, small and well kept. But it has no loudness, true peak, stereo or spectrum meter, and its player, a beta, loads one whole file. The studio plays seven tracks in step and fetches them in pieces |
+| The exact number of tokens | An estimate on the high side | There is no public tokenizer for current Claude models. The page says that it is an estimate |
 | Streaming Moonshine | The growing phrase is decoded again and again | sherpa-onnx has no streaming Moonshine for Python |
 
 The interface gained `downloads`, `method`, `weights`, `describes_shape_only`, `model_name`, `can_run`, `AgentTool` and `tools`. The schema gained `bleed_pct`.
@@ -891,13 +948,10 @@ simulated sound device that runs all of it in the tests. [How it works](#listeni
 The MCP server with all tools of [section 10](#10-agents-and-earshot), allowed folders, context packets, search, reassembly, revision diffs
 and the Earshot bridge.
 
-### Phase 4: Studio
+### Phase 4: Studio (built)
 
-- Obsidian dark theme, live events that snap from Pass A to Pass B, click to solo on the timeline, chords and words
-- Dictation ribbon with hold-`D`, vectorscope and LUFS meters, with 60 frames per second as a measured target
-- `Cmd/Ctrl+K` search that works offline ("snare hits in bar 12", "where they say hello")
-- Exporters: stems with MIDI, DAW markers, SRT and VTT subtitles, Agent Context Packet
-- Demo generator and `uv` packaging. The Audiorective plugin is reviewed here, not before
+[The studio](#the-studio) with its timeline, the agent's view, meters, search and hold-`D`, four more exporters, `stemsight demo`, and a package
+that needs neither Node nor a download to show all of it.
 
 ### Phase 5: GitHub
 

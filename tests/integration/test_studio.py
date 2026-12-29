@@ -295,6 +295,11 @@ class TestCommand:
         p, _ = self.run(folder, "--port", str(web.port))
         assert p.wait(20) == 1 and "cannot be used" in p.stderr.read()
 
+    def test_a_theme_that_is_not_there(self, folder):
+        p, _ = self.run(folder, "--port", "0", "--theme", "plaid")
+        said = p.stderr.read()
+        assert p.wait(20) == 1 and "plaid" in said and "Traceback" not in said
+
 
 class TestLive:
     def test_a_recording_by_somebody_else_shows_up(self, web, folder):

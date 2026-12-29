@@ -11,7 +11,7 @@ connection, a command, a theme or a speech recognizer without touching StemSight
 | `asr_dictation` | `TranscriberPlugin` | Turns speech into words | `stemsight analyze FILE --transcriber ID` | [faster_whisper](../plugins/asr_dictation/faster_whisper/README.md) |
 | `connectors` | `ConnectorPlugin` | Tells another program what is going on, or gives agents new tools | `stemsight analyze FILE --connect ID`, `stemsight mcp` | [jsonl_stream](../plugins/connectors/jsonl_stream/README.md), [earshot_bridge](../plugins/connectors/earshot_bridge/README.md) |
 | `commands` | `CommandPlugin` | Adds `stemsight YOURNAME` | By its name | [doctor](../plugins/commands/doctor/README.md) |
-| `themes` | none, just JSON | Colors for the Studio UI | In the UI, which comes in Phase 4 | [midnight](../plugins/themes/midnight/README.md) |
+| `themes` | none, just JSON | Colors for the studio | `stemsight ui --theme ID` | [midnight](../plugins/themes/midnight/README.md) |
 
 ## A complete example
 

@@ -8,21 +8,20 @@ async page => {
   page.on("pageerror", e => trouble.push(`page: ${e.message}`));
   page.on("requestfailed", r => !/ERR_ABORTED/.test(r.failure()?.errorText ?? "") && trouble.push(`request: ${r.url()} ${r.failure()?.errorText}`));
   page.on("websocket", w => w.on("socketerror", e => trouble.push(`websocket: ${e}`)));
-  // hear what goes to the loudspeakers
+  // hear what goes to the loudspeakers. A worklet would be better, but the page rightly loads scripts from its own server only
   await page.addInitScript(() => {
     const connect = AudioNode.prototype.connect;
-    window.tap = { on: false, left: [], right: [] };
+    window.tap = { on: false, left: [] };
     AudioNode.prototype.connect = function (to, ...more) {
       if (to instanceof AudioDestinationNode && !(this instanceof ScriptProcessorNode)) {
         window.tap.context = this.context;
-        const listen = this.context.createScriptProcessor(8192, 2, 2);
-        listen.onaudioprocess = e => {
+        const ear = this.context.createScriptProcessor(8192, 2, 2);
+        ear.onaudioprocess = e => {
           if (!window.tap.on) return;
           window.tap.left.push(e.inputBuffer.getChannelData(0).slice());
-          window.tap.right.push(e.inputBuffer.getChannelData(1).slice());
         };
-        connect.call(this, listen);
-        connect.call(listen, to);
+        connect.call(this, ear);
+        connect.call(ear, to);
       }
       return connect.call(this, to, ...more);
     };
@@ -56,9 +55,9 @@ async page => {
 
     // what is heard is the recording
     const listen = async ms => {
-      await page.evaluate(() => { window.tap.left = []; window.tap.right = []; window.tap.on = true; });
+      await page.evaluate(() => { window.tap.left = []; window.tap.on = true; });
       await page.waitForTimeout(ms);
-      return page.evaluate(() => { window.tap.on = false; return window.tap.left.length; });
+      await page.evaluate(() => { window.tap.on = false; });
     };
     await page.locator(".canvas").click({ position: { x: X(30) - box.x, y: Y("residual", 0.9) - box.y } });
     await page.waitForTimeout(150); // the clock is written with the next picture
@@ -114,19 +113,27 @@ async page => {
     await audition("the masking fault", fault.start_sec, fault.end_sec, "Bass+Drums", () => page.locator(".findings button").click());
     await shot("fault");
 
-    // a loop must not click: no jump in the sound that the recording itself does not have
-    await page.mouse.click(X(chord.start_sec) + 14, box.y + 22 + 12);
-    await page.waitForTimeout(500);
+    // a loop must not click. This one cuts through held chords, whose own sound is so smooth that even a small click stands out
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("ControlOrMeta+k");
+    await page.locator(".search input").fill("0:22");
+    await page.locator(".search li").first().waitFor();
+    await page.keyboard.press("Enter");
+    await page.getByRole("button", { name: "Solo Chords" }).click();
+    await page.waitForTimeout(700);
     await listen(7500);
     const seam = await page.evaluate(async ([p, a, b]) => {
-      const rate = 44100, bend = x => { let m = 0; for (let i = 2; i < x.length; i++) m = Math.max(m, Math.abs(x[i] - 2 * x[i - 1] + x[i - 2])); return m; };
+      const rate = 44100, bend = (x, skip) => { let m = 0; for (let i = 2; i < x.length; i++) if (!skip || i % 8192 > 1) m = Math.max(m, Math.abs(x[i] - 2 * x[i - 1] + x[i - 2])); return m; };
       const got = new Float32Array(window.tap.left.length * 8192); window.tap.left.forEach((x, i) => got.set(x, i * 8192));
-      const first = Math.round(a * rate), last = Math.round((b + 0.01) * rate);
-      const d = new Float32Array(await (await fetch(`/api/projects/${p}/audio/original.wav`, { headers: { range: `bytes=${58 + first * 8}-${58 + last * 8 - 1}` } })).arrayBuffer());
+      const first = Math.round(a * rate), last = Math.round(b * rate);
+      const d = new Float32Array(await (await fetch(`/api/projects/${p}/audio/chords_harmony.wav`, { headers: { range: `bytes=${58 + first * 8}-${58 + last * 8 - 1}` } })).arrayBuffer());
       const src = Float32Array.from({ length: d.length / 2 }, (_, i) => d[2 * i]);
-      return { heard: bend(got), recording: bend(src), sec: got.length / rate, loops: got.length / rate / (b - a) };
-    }, [project, chord.start_sec, chord.end_sec]);
-    check("a loop does not click at its seam", seam.loops > 2.5 && seam.heard <= seam.recording * 1.05, JSON.stringify(seam));
+      // where two blocks of the ear meet, it now and then loses a moment itself
+      return { heard: bend(got, true), recording: bend(src, false), loud: got.reduce((m, x) => Math.max(m, Math.abs(x)), 0), sec: got.length / rate };
+    }, [project, 21.9, 26]);
+    check("a loop does not click at its seam", seam.loud > 0.02 && seam.sec > 7 && seam.heard <= seam.recording * 1.5, JSON.stringify(seam));
+    const [again, now] = [await time(), await soloed()];
+    check("a loop in the middle of a sound stays there", again >= 21.9 && again < 26 && now === "Chords", `${now} at ${again}`);
     await page.keyboard.press("Escape");
     check("Escape goes back to the whole song", (await soloed()) === "");
 

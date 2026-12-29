@@ -28,8 +28,10 @@ SFX   | 4.1.2 Door 0.81
 
 Everything runs on your computer. Audio never leaves it.
 
-> **Status: early.** Analyzing files, listening live and the server for AI agents work. The studio comes next, in the
-> [phases of the roadmap](docs/ARCHITECTURE.md#15-roadmap). So far it has only been tested on Apple Silicon.
+![The studio: seven tracks with their notes, a mix fault pinned to bars 13 to 20, and next to them the text an agent reads](docs/studio.png)
+
+> **Status: early.** Analyzing files, listening live, the server for AI agents and the studio work. What comes next is in the
+> [roadmap](docs/ARCHITECTURE.md#15-roadmap). So far it has only been tested on Apple Silicon.
 
 ## Quick start
 
@@ -37,6 +39,13 @@ You need Python 3.11 to 3.13 and [uv](https://docs.astral.sh/uv/). In a copy of 
 
 ```bash
 uv sync                                 # small, without PyTorch
+uv run stemsight demo                   # makes a song to look around in, no download needed
+uv run stemsight ui                     # opens it in the studio, in your browser
+```
+
+Then your own recordings:
+
+```bash
 uv run stemsight analyze song.wav       # writes song.stemsight
 uv run stemsight show song.stemsight    # the project, bar by bar
 ```
@@ -53,6 +62,19 @@ uv run stemsight analyze song.wav --quality deep
 ```
 
 The first run lists the models it needs, about 1.8 GB, with their licenses, and asks before it downloads them.
+
+### The studio
+
+`stemsight ui` shows the tracks and, beside them, the exact text that an agent gets. While it plays, the bar you hear is marked in both.
+
+- **Click anything** to loop it alone: a chord, a drum hit, a word, a sound, a bar, a mix fault.
+- **Press `Cmd K` or `Ctrl K`** and ask: *snare hits in bar 12*, *where they say hello*, *kick bass masking*, *chords Em*. It follows fixed rules
+  on your computer, without a language model.
+- **Press `L`** to record. Outlines are first guesses, and they move to their final place when the second pass has listened again.
+- **Hold `D`** while recording to give a command. Everything else that is said is only overheard, and never obeyed.
+- **Export** stems with MIDI, tempo and markers for a DAW, subtitles, or the packet for an agent. `?` lists all keys.
+
+It shows the projects in `~/StemSight`. Name other folders with `--allow ~/Music`. Only this computer can open the page.
 
 ### Listen live
 
@@ -105,9 +127,11 @@ nobody has tried it yet.
 |---|---|
 | `stemsight analyze FILE` | Turns a recording into a project folder |
 | `stemsight listen` | Records from the microphone into a project that grows while you listen |
+| `stemsight demo` | Makes a song of 55 s with known answers and one planted mix fault, in `~/StemSight` |
+| `stemsight ui` | Opens the studio. `--simulate FILE` lets it listen to a file instead of a microphone |
 | `stemsight show PROJECT` | Prints it bar by bar. `--bars 5-8` and `--track drums` narrow it down, `--json` gives everything |
 | `stemsight critique PROJECT` | Lists mix faults: clipping, true peaks, masking, hum, phase, tempo drift, buried vocals |
-| `stemsight export PROJECT` | Writes MIDI files |
+| `stemsight export PROJECT` | Writes MIDI files, or with `--format`: `stems_midi`, `daw_markers`, `captions`, `agent_packet` |
 | `stemsight verify PROJECT` | Checks again that all tracks add up to the original |
 | `stemsight mcp` | Serves AI agents. `--allow FOLDER` names the folders they may use |
 | `stemsight setup` | Downloads the models in advance, after showing their sizes and licenses |
@@ -146,7 +170,11 @@ example. [docs/BUILDING_A_PLUGIN.md](docs/BUILDING_A_PLUGIN.md) builds one from 
 uv run pytest                                             # tests that need a missing model are skipped
 uv run ruff check src tests plugins tools conftest.py
 uv run pyright src
+uv run python tools/check_studio.py                       # uses the studio in Chrome, through playwright-cli
 ```
+
+The studio's page is in [`ui/`](ui) and is built into the package, so only people who change it need Node:
+`cd ui && npm ci --ignore-scripts && npm run build`.
 
 ## Credits and licenses
 
@@ -157,5 +185,6 @@ StemSight is under the [MIT license](LICENSE). It stands on [PANNs](https://gith
 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx). [Earshot](https://github.com/Leonxlnx/earshot) by
 [@Leonxlnx](https://github.com/Leonxlnx), which lets coding agents judge and make sound effects, has its own connector here.
 
-Two things to know before you build on it. The HTDemucs weights that `deep` downloads have no stated license. And the `asr` and `media`
-extras install PyAV, which contains GPL libraries. [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) has the details.
+Three things to know before you build on it. The HTDemucs weights that `deep` downloads have no stated license. The `asr` and `media`
+extras install PyAV, which contains GPL libraries. And the studio's page contains [GSAP](https://gsap.com), which is free to use but not
+open source. [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) has the details.

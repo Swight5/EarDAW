@@ -44,7 +44,8 @@ def test_the_licenses_of_everything_in_the_page_come_with_it():
     assert len(shipped()) == 6
     for name, p in shipped().items():
         assert f"{name} {p['version']}" in text and f"`{name}`" in listed, name
-    assert text.count("free of charge, to any person obtaining a copy of this software") == 3 and text.count("SIL OPEN FONT LICENSE Version 1.1") == 2
+    words = " ".join(text.split())
+    assert words.count("free of charge, to any person obtaining a copy of this software") == 3 and words.count("SIL OPEN FONT LICENSE Version 1.1") == 2
     assert "Subject to the terms at https://gsap.com/standard-license" in text
 
 

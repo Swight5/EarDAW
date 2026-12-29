@@ -202,7 +202,25 @@ The songs come from the [examples of librosa](https://librosa.org/doc/latest/rec
 | `vibeace` | "Vibe Ace" by Kevin MacLeod | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
 | `fishin` | "Let's Go Fishin'" by Karissa Hobbs | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
 
-## 4. What nobody has measured yet
+## 4. The studio
+
+Measured on 2026-12-29 with the song of `stemsight demo`, seven tracks and 55 s, in Chrome without a window, 1440 by 900 pixels:
+
+```bash
+uv run python tools/check_studio.py
+```
+
+| What | Result |
+|---|---|
+| Pictures a second while playing, with all meters | 60.0 over 12 s, none late |
+| The same while zooming in and out | 59.8 and 60.0 over 6 s, one picture late by 17 ms |
+| From a click to hearing the new place, while a long loop is loading | 89 ms typically, 148 ms at worst in 24 tries. The sound device's own delay of 24 ms comes on top |
+| All tracks played together, against the recording | Largest difference 0.00000006 |
+| The seam of a loop that cuts through a held chord | No jump beyond those of the chord itself. Without the fade of 8 ms, the same check finds one 27 times as large |
+
+60 is the most that this screen setting can show. A computer without a graphics chip will be slower, and nobody has measured one.
+
+## 5. What nobody has measured yet
 
 - **Notes, chords, drum hits and words of real songs** against a trusted transcription. That needs recordings with annotations and a
   suitable license.
