@@ -8,3 +8,4 @@ dist/
 build/
 *.stemsight/
 .DS_Store
+node_modules/

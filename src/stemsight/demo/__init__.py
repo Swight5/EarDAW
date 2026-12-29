@@ -184,7 +184,7 @@ def build(progress: Callable[[str, float], None] = lambda stage, fraction: None)
     for sec, x, gain, pan, label in ((11 * BAR + 2 * BEAT, rise, 0.16, -0.4, "Whoosh, swoosh, swish"), (12 * BAR, boom, 0.3, 0.0, "Boom"), (23 * BAR, bell, 0.08, 0.4, "Bell")):
         levels.append((sec, put(sound["sfx_foley"], sec, x, gain, pan), label))
     t = np.arange(round(0.7 * SR)) / SR  # belongs to no track, so only the residual has it
-    put(strange, 21.25 * BAR, _shaped(np.sin(2 * np.pi * 900 * t + 6 * np.sin(2 * np.pi * 31 * t)), 0.02, 0.1), 0.11, -0.5)
+    put(strange, 9.25 * BAR, _shaped(np.sin(2 * np.pi * 900 * t + 6 * np.sin(2 * np.pi * 31 * t)), 0.02, 0.1), 0.11, -0.5)
 
     scale = PEAK / float(np.max(np.abs(sum(sound.values(), strange))))
     stems = {k: np.ascontiguousarray(x * scale, np.float32) for k, x in sound.items()}

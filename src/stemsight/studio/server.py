@@ -320,6 +320,11 @@ class Studio:
                 raise HTTPException(422, f"max_tokens must be between {LEAST} and 200000")
             return self.service.packet(self.project(project_id), max_tokens)
 
+        @app.get(of + "/overview")
+        def overview(project_id: str) -> Any:
+            text, tokens = self.service.overview(self.project(project_id))
+            return {"text": text, "estimated_tokens": tokens}
+
         @app.get(of + "/search")
         def search(project_id: str, q: str = "") -> Any:
             return self.service.search(self.project(project_id), q[:1000])

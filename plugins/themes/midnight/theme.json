@@ -1,17 +1,17 @@
 {
   "name": "Midnight",
   "colors": {
-    "background": "#0a0b0f",
-    "surface": "#13151c",
-    "text": "#e8eaf2",
-    "muted": "#7b8194",
-    "accent": "#7c9cff",
-    "drums": "#ff8a5c",
-    "bass": "#ffc857",
-    "chords_harmony": "#6fd6a8",
-    "melody_lead": "#62c7ff",
-    "vocals": "#ff7eb6",
-    "sfx_foley": "#c39bff",
-    "residual": "#737a90"
+    "background": "#0b0d12",
+    "surface": "#13161f",
+    "text": "#e6e8ee",
+    "muted": "#8f95a6",
+    "accent": "#f0dfb4",
+    "drums": "#e76624",
+    "bass": "#00a888",
+    "chords_harmony": "#d28e05",
+    "melody_lead": "#338ced",
+    "vocals": "#e24d8b",
+    "sfx_foley": "#0aac23",
+    "residual": "#7c8399"
   }
 }

@@ -410,6 +410,14 @@ class SceneService:
 
         return context_packet(project.scene, project.critique, max_tokens)
 
+    def overview(self, project: ProjectReader) -> tuple[str, int]:
+        """The answer an agent gets from get_scene_overview, as JSON, and about how many tokens it costs."""
+        from stemsight.views import overview
+        from stemsight.views.tokens import estimate
+
+        text = overview(project.scene, project.critique).model_dump_json(indent=2, exclude_none=True)
+        return text, estimate(text)
+
     def sound(self, project: ProjectReader, track: str | None) -> WavView:
         """A track, or the original for None, as a WAV file of which any part can be read."""
         from stemsight.render.stream import WavView
