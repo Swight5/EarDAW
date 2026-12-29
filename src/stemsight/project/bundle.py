@@ -54,7 +54,7 @@ def _reading(path: Path) -> Iterator[None]:
         first = e.errors()[0]
         where = ".".join(str(part) for part in first["loc"])
         raise BundleError(f"{path} is damaged: {where + ': ' if where else ''}{first['msg']}") from e
-    except (ValueError, struct.error, EOFError) as e:
+    except (ValueError, struct.error, EOFError, RecursionError) as e:
         raise BundleError(f"{path} is damaged: {(str(e) or type(e).__name__).splitlines()[0]}") from e
 
 
@@ -162,7 +162,7 @@ class ProjectReader:
 
     @cached_property
     def scene(self) -> Scene:
-        path, ours = self.root / "scene.json", Scene.model_fields["schema_version"].default
+        path, ours = _inside(self.root, "scene.json"), Scene.model_fields["schema_version"].default
         with _reading(path):
             data = json.loads(path.read_text("utf-8"))
             if not isinstance(data, dict) or "schema_version" not in data:
@@ -178,12 +178,12 @@ class ProjectReader:
 
     @cached_property
     def critique(self) -> CritiqueReport | None:
-        p = self.root / "critique.json"
+        p = _inside(self.root, "critique.json")
         with _reading(p):
             return CritiqueReport.model_validate_json(p.read_text("utf-8")) if p.exists() else None
 
     def revisions(self) -> list[dict[str, object]]:
-        p = self.root / "revisions.jsonl"
+        p = _inside(self.root, "revisions.jsonl")
         with _reading(p):
             return [json.loads(line) for line in p.read_text("utf-8").splitlines() if line] if p.exists() else []
 

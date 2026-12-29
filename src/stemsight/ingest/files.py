@@ -17,7 +17,10 @@ from pathlib import Path
 import numpy as np
 
 MIN_RATE, MAX_RATE = 8000, 192000
-FILES_ONLY = {"protocol_whitelist": "file"}  # keeps FFmpeg from following a playlist to a network address
+# FFmpeg also reads playlists, and those can point to a network address or to any other file on the disk. Neither may ever
+# be opened, so it gets no protocol but files, and only formats that hold their sound themselves.
+FORMATS = "mov,matroska,avi,flv,asf,mpegts,mpeg,mpegvideo,aac,ac3,eac3,ape,wv,amr,caf,dts,tta,tak,wav,w64,mp3,flac,ogg,aiff,au,3dostr,mpc,mpc8,shn,oma,voc"
+FILES_ONLY = {"protocol_whitelist": "file", "format_whitelist": FORMATS}
 CONVERT_TIMEOUT_SEC = 900
 
 
@@ -52,7 +55,7 @@ def _program(name: str, path: Path) -> LoadedAudio:
         if name == "afconvert":
             args = ["-f", "caff", "-d", "LEF32", str(path), str(out)]
         else:  # "file:" keeps a name such as "http:x.m4a" from being taken for an address
-            args = ["-nostdin", "-v", "error", "-protocol_whitelist", FILES_ONLY["protocol_whitelist"], "-i", f"file:{path}", "-map", "0:a:0", "-c:a", "pcm_f32le", "-f", "caf", str(out)]  # fmt: skip
+            args = ["-nostdin", "-v", "error", *(part for name, value in FILES_ONLY.items() for part in (f"-{name}", value)), "-i", f"file:{path}", "-map", "0:a:0", "-c:a", "pcm_f32le", "-f", "caf", str(out)]  # fmt: skip
         done = subprocess.run([shutil.which(name) or name, *args], capture_output=True, stdin=subprocess.DEVNULL, timeout=CONVERT_TIMEOUT_SEC)
         if done.returncode or not out.exists():
             said = (done.stderr or done.stdout).decode("utf-8", "replace").strip().splitlines()

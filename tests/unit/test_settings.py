@@ -54,9 +54,23 @@ def test_only_the_user_can_read_the_file():
         ("wake_phrase = 5\n", "wake_phrase"),
         ("[microphone\n", "config.toml"),
         ("microphone = true\n", "microphone"),
+        ("files = 1\n", "files"),
+        ('[files]\nfolders = "~/Music"\n', "folders"),
+        ('[files]\nfolders = ["Music"]\n', "folders"),
+        ("[files]\nfolders = [1]\n", "folders"),
+        ('[files]\nfolder = ["~/Music"]\n', "folder"),
+        ('[microphone]\nfolders = ["~/Music"]\n', "folders"),
     ],
 )
 def test_a_mistake_in_the_file_is_named_and_never_read_as_permission(text, says):
     write(text)
     with pytest.raises(SettingsError, match=says):
         load()
+
+
+def test_folders_for_agents():
+    assert load().folders == ()
+    write('[files]\nfolders = ["~/Music", "/srv/audio"]\n')
+    assert load().folders == ("~/Music", "/srv/audio")
+    allow_microphone()
+    assert load() == Settings(microphone_allowed=True, folders=("~/Music", "/srv/audio"))

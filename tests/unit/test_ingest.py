@@ -103,6 +103,25 @@ def test_a_playlist_cannot_reach_the_network(tmp_path, monkeypatch, website, con
     assert asked == []
 
 
+@pytest.mark.parametrize("converter", ["afconvert", "ffmpeg", "av"])
+def test_a_playlist_cannot_reach_another_file(tmp_path, monkeypatch, converter):
+    """A playlist that calls itself a song could otherwise fetch sound from a folder that agents may not read."""
+    if converter not in converters():
+        pytest.skip(f"{converter} is not on this computer")
+    monkeypatch.setattr("stemsight.ingest.files.converters", lambda: [converter])
+    (tmp_path / "private").mkdir()
+    sf.write(tmp_path / "private" / "diary.mp3", X.T, SR)
+    trap = tmp_path / "song.m4a"
+    for text in (
+        f"#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\nfile:{tmp_path}/private/diary.mp3\n#EXT-X-ENDLIST\n",
+        "#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\nprivate/diary.mp3\n#EXT-X-ENDLIST\n",
+        "ffconcat version 1.0\nfile private/diary.mp3\n",
+    ):
+        trap.write_text(text)
+        with pytest.raises(AudioFileError, match="cannot decode"):
+            load_audio(trap)
+
+
 def test_mono_stays_mono(tmp_path):
     sf.write(tmp_path / "m.wav", CLICKS, SR)
     assert load_audio(tmp_path / "m.wav").samples.shape[0] == 1

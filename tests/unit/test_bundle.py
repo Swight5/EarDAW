@@ -153,3 +153,30 @@ def test_an_unexpected_field_is_named(tmp_path):
     (p / "scene.json").write_text(json.dumps(scene))
     with pytest.raises(BundleError, match=r"scene.json is damaged: meta.mood: [^\n]+$"):
         _ = ProjectReader(p).scene
+
+
+@pytest.mark.parametrize("name", ["scene.json", "critique.json", "revisions.jsonl", "original.wav", "stems/drums.wav"])
+def test_a_project_cannot_hand_out_files_from_elsewhere_through_a_link(tmp_path, name):
+    """Somebody else's project may hold links to private files of the reader."""
+    from stemsight.schema import CritiqueReport
+
+    write(tmp_path / "a")
+    outside = tmp_path / "private"
+    whole = CritiqueReport(project_id="test-song", revision_id=0).model_dump_json() if name == "critique.json" else "{}"
+    file = tmp_path / "a" / name
+    outside.write_bytes(file.read_bytes() if file.exists() else whole.encode())
+    file.unlink(missing_ok=True)
+    file.symlink_to(outside)
+    with pytest.raises(BundleError, match="points outside the project"):
+        r = ProjectReader(tmp_path / "a")
+        assert r.scene and not r.critique
+        r.revisions()
+        r.original()
+        r.audio("drums")
+
+
+def test_a_file_nested_beyond_reason_is_damaged_and_not_a_crash(tmp_path):
+    write(tmp_path / "a")
+    (tmp_path / "a" / "scene.json").write_text("[" * 200_000)
+    with pytest.raises(BundleError, match="damaged"):
+        ProjectReader(tmp_path / "a").scene  # noqa: B018

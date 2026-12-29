@@ -11,6 +11,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from stemsight.folders import Folders
 from stemsight.models.weights import Weight, default_cache
 from stemsight.plugins import (
     ConnectorPlugin,
@@ -22,7 +23,7 @@ from stemsight.plugins import (
     can_run,
 )
 from stemsight.plugins.registry import Registry, discover
-from stemsight.project import ProjectReader, check_target
+from stemsight.project import BundleError, ProjectReader, check_target
 from stemsight.schema import CaptureSource, CritiqueReport, Diagnostic, Severity
 from stemsight.settings import Settings, load, settings_path
 
@@ -30,6 +31,7 @@ if TYPE_CHECKING:
     from stemsight.audit.critique import Limits
     from stemsight.engine.offline import Options
     from stemsight.live.session import LiveOptions, LiveSession, Source
+    from stemsight.project.library import ProjectEntry
 
 Message = dict[str, Any]
 Listener = Callable[[Message], None]
@@ -45,11 +47,14 @@ class SceneService:
     Every message is a plain dictionary with a "type", ready for JSON:
     analysis_started, analysis_progress, analysis_finished and analysis_failed for files, and
     listen_started, revision, audio_gap, voice_command, listen_note, listen_finished and listen_failed for live sound.
+
+    With `folders`, nothing outside them is read or written, whoever asks. A front end for programs always sets them.
     """
 
-    def __init__(self, registry: Registry | None = None, cache_dir: Path | None = None):
+    def __init__(self, registry: Registry | None = None, cache_dir: Path | None = None, folders: Folders | None = None):
         self.registry = registry or discover()
         self.cache_dir = cache_dir or default_cache()
+        self.folders = folders
         self.problems: list[str] = []  # listeners that failed
         self.session: LiveSession | None = None  # the recording that is running now
         self._listeners: list[Listener] = []
@@ -109,7 +114,32 @@ class SceneService:
     # -- projects ----------------------------------------------------------------------------------
 
     def target_for(self, source: str | Path) -> Path:
-        return Path.cwd() / f"{Path(source).stem}.stemsight"
+        """Where the project of an audio file goes unless something else is said."""
+        name = f"{Path(source).stem}.stemsight"
+        return self.folders.existing(source).with_name(name) if self.folders else Path.cwd() / name
+
+    def _existing(self, path: str | Path) -> Path:
+        return self.folders.existing(path) if self.folders else Path(path)
+
+    def _new(self, path: str | Path) -> Path:
+        return self.folders.new(path) if self.folders else Path(path)
+
+    def projects(self) -> list[ProjectEntry]:
+        """The projects in the allowed folders, the one that changed last first."""
+        from stemsight.project.library import projects_in
+
+        return projects_in(self.folders) if self.folders else []
+
+    def project(self, project_id: str | None = None) -> ProjectReader:
+        """The project with this ID, or the one that changed last. Of two copies, the newer one."""
+        there = self.projects()
+        for p in there:
+            if project_id in (None, p.project_id):
+                return self.open(p.path)
+        if not there:
+            raise BundleError("there is no project yet; analyze a file or record something first")
+        some = ", ".join(dict.fromkeys(p.project_id for p in there[:10]))
+        raise BundleError(f"there is no project {project_id!r}; the newest ones are {some}")
 
     def downloads(self, options: Options, live: LiveOptions | None = None) -> list[Weight]:
         """Model files that analysing with these options would download first, or listening, if `live` is given."""
@@ -132,8 +162,8 @@ class SceneService:
         from stemsight.ingest.files import load_audio
         from stemsight.project import save_project
 
-        source, options = Path(source), self._here(options or Options())
-        target = Path(target) if target else self.target_for(source)
+        source, options = self._existing(source), self._here(options or Options())
+        target = self._new(target or self.target_for(source))
         check_target(target, overwrite)
         self.publish("analysis_started", source=source.name, quality=options.quality)
         try:
@@ -200,7 +230,8 @@ class SceneService:
         if self.session:
             raise PluginError("a recording is running already")
         live = live or LiveOptions()
-        target = Path(target) if target else Path.cwd() / f"recording-{time.strftime('%Y%m%d-%H%M%S')}.stemsight"
+        home = self.folders.home if self.folders else Path.cwd()
+        target = self._new(target or home / f"recording-{time.strftime('%Y%m%d-%H%M%S')}.stemsight")
         check_target(target, overwrite)
         if source is None:
             source = self._microphone(live, device)
@@ -227,7 +258,7 @@ class SceneService:
         return project
 
     def open(self, path: str | Path) -> ProjectReader:
-        return ProjectReader(path)
+        return ProjectReader(self._existing(path))
 
     def critique(
         self,
@@ -249,7 +280,8 @@ class SceneService:
 
     def export(self, project: ProjectReader, exporter: str, dest: str | Path, config: Mapping[str, object] | None = None) -> list[Path]:
         """Write the project in another format and return the files."""
-        ctx, dest = self.context(config), Path(dest)
+        self._existing(project.root)
+        ctx, dest = self.context(config), self._new(dest)
         plugin: ExporterPlugin = self._ready("exporters", exporter, ctx)
         dest.mkdir(parents=True, exist_ok=True)
         try:

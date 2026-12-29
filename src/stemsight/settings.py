@@ -20,6 +20,7 @@ class Settings:
     max_minutes: float = 30
     input: str | None = None  # name of the input device; the system's default otherwise
     wake_phrase: str = "hey stemsight"
+    folders: tuple[str, ...] = ()  # what agents and the studio may read and write
 
 
 TEMPLATE = """# StemSight settings
@@ -27,6 +28,10 @@ TEMPLATE = """# StemSight settings
 [microphone]
 # Nothing, agents included, can start the microphone while this is false.
 allowed = false
+
+[files]
+# Agents and the studio read and write only in these folders. Without any, only in ~/StemSight.
+folders = []
 """
 
 
@@ -48,9 +53,10 @@ def _parse(path: Path, text: str) -> Settings:
     except tomllib.TOMLDecodeError as e:
         raise SettingsError(f"{path}: {e}") from e
     mic = _check(path, "microphone", data.get("microphone", {}), isinstance(data.get("microphone", {}), dict), "a section, [microphone]")
-    known = {"microphone": data, "wake_phrase": data, "allowed": mic, "max_minutes": mic, "input": mic}
-    for name in [k for k in data if known.get(k) is not data] + [k for k in mic if known.get(k) is not mic]:
-        raise SettingsError(f"{path}: there is no setting called {name}")
+    files = _check(path, "files", data.get("files", {}), isinstance(data.get("files", {}), dict), "a section, [files]")
+    for section, names in ((data, ("microphone", "files", "wake_phrase")), (mic, ("allowed", "max_minutes", "input")), (files, ("folders",))):
+        if unknown := [k for k in section if k not in names]:
+            raise SettingsError(f"{path}: there is no setting called {unknown[0]}")
     out = Settings()
     if "allowed" in mic:
         out = replace(out, microphone_allowed=_check(path, "allowed", mic["allowed"], isinstance(mic["allowed"], bool), "true or false"))
@@ -62,6 +68,10 @@ def _parse(path: Path, text: str) -> Settings:
     if "wake_phrase" in data:
         v = data["wake_phrase"]
         out = replace(out, wake_phrase=_check(path, "wake_phrase", v, isinstance(v, str) and bool(v.strip()), "words in quotes"))
+    if "folders" in files:
+        v = files["folders"]
+        good = isinstance(v, list) and all(isinstance(f, str) and f.startswith(("/", "~")) or isinstance(f, str) and Path(f).is_absolute() for f in v)
+        out = replace(out, folders=tuple(_check(path, "folders", v, good, 'a list of full paths, such as ["~/Music"]')))
     return out
 
 
