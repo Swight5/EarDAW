@@ -1,0 +1,23 @@
+name: How was it?
+description: Tell us how StemSight worked for you, good or bad. No bug needed
+labels: [feedback]
+body:
+  - type: textarea
+    id: tried
+    attributes:
+      label: What did you try?
+      placeholder: I let my agent listen to a rough mix and asked why the vocals sound thin.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What worked, and what didn't?
+    validations:
+      required: true
+  - type: input
+    id: computer
+    attributes:
+      label: Your computer
+      description: So far StemSight has only been tested on Apple Silicon. A report from Linux, Windows or an Intel Mac is worth a lot.
+      placeholder: Ubuntu 26.04, Ryzen 7, RTX 4070

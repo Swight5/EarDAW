@@ -1,0 +1,50 @@
+name: Release
+
+# Pushing a tag like v0.1.0 prepares a draft release with both archives and notes that name every contributor.
+# Nothing is public until a maintainer reads the draft and presses "Publish release".
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      STEMSIGHT_OFFLINE: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false # a release is built from scratch
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends libportaudio2 ffmpeg
+      - run: uv sync --locked --python 3.12
+      - name: The tag and the package have the same version
+        run: test "$GITHUB_REF_NAME" = "v$(uv version --short)" || { echo "::error::The tag is $GITHUB_REF_NAME, but pyproject.toml says $(uv version --short)"; exit 1; }
+      - run: uv run --no-sync pytest -n auto tests/unit plugins
+      - run: uv run --no-sync python tools/check_package.py dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist
+          if-no-files-found: error
+
+  draft:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # to create the draft; the code of the repository never runs in this job
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+      - run: gh release create "$GITHUB_REF_NAME" dist/*.whl dist/*.tar.gz --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --draft
+        env:
+          GH_TOKEN: ${{ github.token }}

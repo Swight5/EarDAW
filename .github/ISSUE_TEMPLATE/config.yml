@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security problem
+    url: https://github.com/GITHUB_USERNAME/stemsight/security/advisories/new
+    about: Please do not open a public issue for it. Only the maintainers can read this report.

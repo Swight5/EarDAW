@@ -1,0 +1,29 @@
+name: Idea for a plugin or a feature
+description: A new exporter, classifier, theme, speech recognizer, connector, or anything else
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What do you want to do that you can't do now?
+      placeholder: I want to open the stems in REAPER with all markers in place.
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What would it be?
+      options: [Exporter, Classifier, Separator, Speech recognizer, Connector, Command, Theme, The studio, Tools for agents, Not sure]
+    validations:
+      required: true
+  - type: textarea
+    id: how
+    attributes:
+      label: How could it work?
+      description: Optional. If it needs a library or a model, please link its license. Speech models must be MIT or Apache-2.0, and nothing in the core may be GPL.
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Do you want to build it?
+      options:
+        - label: Yes, or at least I want to try. Point me to the right files.

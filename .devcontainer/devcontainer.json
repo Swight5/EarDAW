@@ -1,0 +1,25 @@
+{
+  "name": "StemSight",
+  "build": { "dockerfile": "Dockerfile" },
+  "features": {
+    "ghcr.io/devcontainers/features/node:1": { "version": "24" }
+  },
+  // outside the project folder, so that it never mixes with an environment made on your own computer
+  "containerEnv": { "UV_PROJECT_ENVIRONMENT": "/opt/stemsight/venv", "UV_LINK_MODE": "copy" },
+  "postCreateCommand": "bash .devcontainer/post-create.sh",
+  "postAttachCommand": { "studio": "uv run --no-sync stemsight ui --port 8420 --no-open" },
+  "forwardPorts": [8420],
+  "portsAttributes": {
+    "8420": { "label": "StemSight Studio", "onAutoForward": "openBrowser" }
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": ["ms-python.python", "charliermarsh.ruff", "dbaeumer.vscode-eslint", "tamasfe.even-better-toml"],
+      "settings": {
+        "python.defaultInterpreterPath": "/opt/stemsight/venv/bin/python",
+        "python.testing.pytestEnabled": true,
+        "python.testing.pytestArgs": ["tests/unit", "plugins"]
+      }
+    }
+  }
+}

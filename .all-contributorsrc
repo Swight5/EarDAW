@@ -1,0 +1,27 @@
+{
+  "projectName": "stemsight",
+  "projectOwner": "<GITHUB_USERNAME>",
+  "repoType": "github",
+  "repoHost": "https://github.com",
+  "files": ["README.md"],
+  "imageSize": 80,
+  "commit": false,
+  "commitConvention": "angular",
+  "contributorsPerLine": 7,
+  "contributors": [
+    {
+      "login": "<GITHUB_USERNAME>",
+      "name": "<GITHUB_USERNAME>",
+      "avatar_url": "https://github.com/<GITHUB_USERNAME>.png",
+      "profile": "https://github.com/<GITHUB_USERNAME>",
+      "contributions": ["ideas", "projectManagement", "maintenance"]
+    },
+    {
+      "login": "claude",
+      "name": "Claude",
+      "avatar_url": "https://avatars.githubusercontent.com/u/81847?v=4",
+      "profile": "https://github.com/claude",
+      "contributions": ["code", "doc", "test", "design"]
+    }
+  ]
+}

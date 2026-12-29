@@ -9,3 +9,5 @@ build/
 *.stemsight/
 .DS_Store
 node_modules/
+.launch-drafts/
+.first-reader/
