@@ -1,6 +1,6 @@
 """Uses the studio like a person would, in a real browser: `eardaw demo`, `eardaw ui`, and playwright-cli.
 
-    python tools/check_studio.py [--eardaw PATH] [--shots FOLDER] [use live snap speed]
+    python tools/check_studio.py [--eardaw PATH] [--shots FOLDER] [use late live snap speed]
 
 Needs playwright-cli (npm install -g @playwright/cli) and Chrome. The microphone is never used: the live part plays the demo song.
 """
@@ -19,7 +19,7 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).parent
-PARTS = ("use", "live", "snap", "speed")
+PARTS = ("use", "late", "live", "snap", "speed")
 
 
 def start(eardaw: str, folder: Path, song: Path) -> tuple[subprocess.Popen[str], str]:

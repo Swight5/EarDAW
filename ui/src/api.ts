@@ -164,6 +164,7 @@ export const renderUrl = (project: string, path: string) => of(project, `renders
 
 export const api = {
   session: () => get<Session>("/api/session"),
+  projects: () => get<Project[]>("/api/projects"),
   scene: (p: string) => get<Loaded>(of(p, "scene")),
   packet: (p: string, tokens: number, signal?: AbortSignal) => get<Packet>(of(p, `packet?max_tokens=${tokens}`), signal),
   overview: (p: string, signal?: AbortSignal) => get<OverviewView>(of(p, "overview"), signal),
@@ -183,6 +184,7 @@ export class Feed {
   private socket: WebSocket | null = null;
   private wanted: { project_id: string; revision: number } | null = null;
   private wait = 250;
+  private patience = 8000;
   private timer = 0;
   private ended = false;
 
@@ -193,14 +195,20 @@ export class Feed {
   private open() {
     const s = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/live`);
     this.socket = s;
+    // On a bad line an attempt can hang for minutes, and a browser starts no second one to the same address meanwhile.
+    const enough = window.setTimeout(() => s.close(), this.patience);
     s.onopen = () => {
+      clearTimeout(enough);
       this.wait = 250;
+      this.patience = 8000;
       this.state(true);
       this.ask();
     };
     s.onmessage = (e) => this.hear(JSON.parse(e.data as string) as Message);
     s.onclose = () => {
+      clearTimeout(enough);
       if (this.ended) return;
+      this.patience = Math.min(30000, this.patience * 2);
       this.state(false);
       this.timer = window.setTimeout(() => this.open(), this.wait);
       this.wait = Math.min(4000, this.wait * 2);

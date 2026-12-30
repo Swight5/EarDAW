@@ -26,6 +26,22 @@ async page => {
       return connect.call(this, to, ...more);
     };
   });
+  // a bad line: nobody answers the first attempt at a live connection, and the second one fails after a while
+  if (part === "late") await page.addInitScript(() => {
+    const Real = window.WebSocket;
+    window.attempts = [];
+    window.WebSocket = class extends EventTarget {
+      static OPEN = 1;
+      constructor(address) {
+        super();
+        const n = window.attempts.push(Math.round(performance.now()));
+        if (n > 2) return new Real(address);
+        this.readyState = 0;
+        if (n === 2) setTimeout(() => this.close(), 1500);
+      }
+      close() { if (this.readyState !== 3) { this.readyState = 3; setTimeout(() => this.onclose?.()); } }
+    };
+  });
   page.setDefaultTimeout(12000);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(url);
@@ -226,6 +242,18 @@ async page => {
       check(`fits a window of ${width}`, over <= 0, `${over} px too wide`);
       if (width < 1440) await shot(`width-${width}`);
     }
+  }
+
+  if (part === "late") {
+    check("the project is shown without the live connection", (await page.evaluate(() => window.attempts.length)) === 1 && (await page.locator(".findings .where").count()) === 1);
+    check("and nothing claims that a connection was lost", (await page.locator(".lost").count()) === 0);
+    await page.waitForSelector(".lost");
+    const said = await page.locator(".lost").textContent(), note = await page.locator(".lost").boundingBox(), play = await page.locator(".play").boundingBox();
+    check("after a while the page says what is missing", said.startsWith("Live updates do not get through yet."), said);
+    check("the note does not cover the controls", note.y > play.y + play.height, `${note.y} ${play.y}`);
+    await shot("late");
+    await page.waitForFunction(() => !document.querySelector(".lost"));
+    check("a later attempt succeeds, and the note goes away", (await page.evaluate(() => window.attempts.length)) === 3, await page.evaluate(() => window.attempts.join(" ")));
   }
 
   if (part === "live") {

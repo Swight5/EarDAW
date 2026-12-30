@@ -53,7 +53,12 @@ export async function begin() {
     await Promise.all(["500 12px 'Archivo Variable'", "500 11px 'IBM Plex Mono'"].map((f) => document.fonts.load(f)));
     set({ session, recording: session.recording });
     if (session.microphone.problem) tell(session.microphone.problem, "problem");
-    feed = new Feed(hear, (connected) => set({ connected }));
+    feed = new Feed(hear, (open) => set({ live: open ? "open" : ["open", "lost"].includes(get().live) ? "lost" : "late" }));
+    // What is on the disk needs no live connection. A recording that goes on does, and comes with its first message.
+    if (!session.recording) {
+      const projects = await api.projects().catch(() => null);
+      if (projects && !get().projectId && !get().recording) hear({ type: "projects", projects });
+    }
   } catch (e) {
     set({ phase: "failed", problem: why(e) });
   }

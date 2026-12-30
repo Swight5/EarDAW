@@ -33,12 +33,13 @@ function Empty() {
 export function App() {
   useKeys();
   const ready = use((s) => s.phase === "ready" && !!s.frame), held = use((s) => s.held), panel = use((s) => s.panel), toasts = use((s) => s.toasts), spoken = use((s) => s.spoken);
-  const connected = use((s) => s.connected), started = use((s) => !!s.session);
+  const live = use((s) => s.live);
   return (
     <div className="studio" data-commanding={held} data-ready={ready}>
       <Transport />
       <main>{ready ? <><Timeline /><AgentView /><Ribbon /><Telemetry /></> : <Empty />}</main>
-      {started && !connected && <p className="lost" role="status">The connection to EarDAW is lost. Trying again. If you ended it, run eardaw ui.</p>}
+      {live === "lost" && <p className="lost" role="status">The connection to EarDAW is lost. Trying again. If you ended it, run eardaw ui.</p>}
+      {live === "late" && <p className="lost late" role="status">Live updates do not get through yet. Trying again.</p>}
       <ul className="toasts" role="log" aria-label="Messages">
         {toasts.map((t) => <li key={t.id} data-kind={t.kind}>{t.kind === "problem" && <Icon name="warn" />}{t.text}<button aria-label="Dismiss" onClick={() => dismiss(t.id)}><Icon name="close" /></button></li>)}
       </ul>

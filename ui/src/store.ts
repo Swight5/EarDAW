@@ -7,7 +7,8 @@ export type Panel = "search" | "export" | "help" | "microphone";
 export interface State {
   phase: "starting" | "empty" | "loading" | "ready" | "failed";
   problem: string;
-  connected: boolean;
+  /** The connection for live updates: "late" has never worked so far, "lost" did. */
+  live: "starting" | "open" | "late" | "lost";
   session: Session | null;
   projects: Project[];
   projectId: string | null;
@@ -36,7 +37,7 @@ export interface State {
 }
 
 let state: State = {
-  phase: "starting", problem: "", connected: false, session: null, projects: [], projectId: null, frame: null, report: null, version: 0, revision: 0,
+  phase: "starting", problem: "", live: "starting", session: null, projects: [], projectId: null, frame: null, report: null, version: 0, revision: 0,
   playing: false, loop: null, solo: new Set(), mute: new Set(), track: null, selected: null, marks: [], recording: null, progress: null, held: false,
   command: null, toasts: [], panel: null, keys: localStorage.getItem("keys") !== "off", hint: null, spoken: "",
 };

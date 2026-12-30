@@ -898,6 +898,7 @@ math. It does not prove accuracy on real music, which [MEASUREMENTS.md](MEASUREM
 
 - all tracks played together are the recording: the loudspeaker signal is compared with the file, sample by sample;
 - a loop adds no click at its seam, and a click on a chord, hit, word, sound, bar, part or fault loops exactly that, alone;
+- a project appears even when the live connection does not get through, and stuck attempts are given up and repeated;
 - drafts of a live recording are replaced, and travel to their new place instead of jumping there;
 - every search from the plan finds what it should, all exporters deliver, and the theme's colors arrive;
 - [axe](https://github.com/dequelabs/axe-core) finds no accessibility fault, and nothing is cut off from 390 to 1440 pixels;
