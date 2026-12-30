@@ -1,6 +1,7 @@
 """The way from the audio callback to the disk: nothing is lost, and whatever the device loses is written down."""
 
 import struct
+import sys
 import threading
 from types import SimpleNamespace
 
@@ -82,6 +83,39 @@ class TestSpool:
         spool.append(x)
         assert np.array_equal(spool.read(1234, 4321), x[:, 1234:4321])
         assert spool.read(4000, 9999).shape == (2, 1000)
+
+    def test_saving_while_recording_never_touches_the_sound(self, spool):
+        """One thread brings audio to the disk while others update the header and read. No sample may land anywhere else."""
+        x, step, over, wrong = ramp(40_000).T, 16, threading.Event(), []
+
+        def save():
+            while not over.is_set():
+                spool.flush()
+
+        def look():
+            while not over.is_set():
+                try:
+                    n = spool.frames
+                    if not np.array_equal(spool.read(max(0, n - 500), n), x[:, max(0, n - 500) : n]):
+                        wrong.append(n)
+                except Exception as e:
+                    wrong.append(e)
+
+        others = [threading.Thread(target=f) for f in (save, look)]
+        before = sys.getswitchinterval()
+        sys.setswitchinterval(1e-6)
+        try:
+            for t in others:
+                t.start()
+            for i in range(0, x.shape[1], step):
+                spool.append(x[:, i : i + step])
+        finally:
+            over.set()
+            sys.setswitchinterval(before)
+        for t in others:
+            t.join()
+        assert not wrong
+        assert np.array_equal(spool.read(0, x.shape[1]), x)
 
     def test_refuses_to_outgrow_the_wav_format(self, spool, monkeypatch):
         monkeypatch.setattr("eardaw.live.capture.LARGEST", 8 * 1000)

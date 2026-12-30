@@ -92,7 +92,7 @@ class Spool:
         path.parent.mkdir(parents=True, exist_ok=True)
         self._out: IO[bytes] = open(path, "wb")
         self._in: IO[bytes] = open(path, "rb")
-        self._lock = threading.Lock()  # reading moves the file position, and several threads read
+        self._lock = threading.RLock()  # every step below moves a file position, and several threads write, save and read
         self._out.write(self._header())
 
     def __enter__(self) -> Spool:
@@ -105,16 +105,18 @@ class Spool:
         return wav_header(self.frames, self.channels, self.sample_rate)
 
     def append(self, x: np.ndarray) -> None:
-        if (self.frames + x.shape[1]) * 4 * self.channels > LARGEST:
-            raise OSError(f"{self.path.name} reached the 4 GB limit of WAV files")
-        self._out.write(np.ascontiguousarray(x.T, "<f4").tobytes())
-        self.frames += x.shape[1]
+        with self._lock:
+            if (self.frames + x.shape[1]) * 4 * self.channels > LARGEST:
+                raise OSError(f"{self.path.name} reached the 4 GB limit of WAV files")
+            self._out.write(np.ascontiguousarray(x.T, "<f4").tobytes())
+            self.frames += x.shape[1]
 
     def flush(self) -> None:
-        self._out.seek(0)
-        self._out.write(self._header())
-        self._out.seek(0, os.SEEK_END)
-        self._out.flush()
+        with self._lock:  # audio written between these steps would land on the beginning of the recording
+            self._out.seek(0)
+            self._out.write(self._header())
+            self._out.seek(0, os.SEEK_END)
+            self._out.flush()
 
     def read(self, first: int, last: int) -> np.ndarray:
         """Samples `first` up to `last`, or up to the end where there are fewer."""
@@ -128,11 +130,12 @@ class Spool:
         return np.frombuffer(raw, "<f4").reshape(-1, self.channels).T.copy()
 
     def close(self) -> None:
-        if not self._out.closed:
-            self.flush()
-            os.fsync(self._out.fileno())
-            self._out.close()
-            self._in.close()
+        with self._lock:
+            if not self._out.closed:
+                self.flush()
+                os.fsync(self._out.fileno())
+                self._out.close()
+                self._in.close()
 
 
 class Recorder:
