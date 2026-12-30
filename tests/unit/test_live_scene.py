@@ -7,7 +7,7 @@ import pytest
 
 from eardaw.audit.residual import compute_residual, energy_shares, null_test
 from eardaw.live.capture import Spool
-from eardaw.live.scene import EDGE_SEC, LiveScene, Window
+from eardaw.live.scene import EDGE_SEC, HOP_SEC, LiveScene, Window
 from eardaw.project import ProjectReader
 from eardaw.project.revisions import replay
 from eardaw.schema import (
@@ -219,6 +219,21 @@ def test_live_words_grow_and_only_the_part_that_pass_b_heard_is_replaced(live):
     live.draft([("vocals", say("please listen carefully now friends", [10.8, 11.1, 11.7, 12.3, 12.7], **DRAFT).model_copy(update={"id": first.id}))])
     said = {e.status: e.text for e in on_disk(live).scene.track("vocals").events}
     assert said == {"refined": "Please listen,", "draft": "carefully now friends"}
+
+
+@pytest.mark.parametrize(("settled", "status"), [(11, "locked"), (9, "refined")])
+def test_a_draft_that_goes_on_after_pass_b_kept_it_leaves_the_kept_part_alone(live, monkeypatch, settled, status):
+    monkeypatch.setattr("eardaw.live.scene.pick_peaks", lambda y: np.array([round(10.0 / HOP_SEC)]))  # something does begin where the chord was heard
+    record(live, 14)
+    live.draft([("chords_harmony", d := chord(10.0, 10.9, "G", **DRAFT))])
+    live.refine(window(0, 12, (0, settled)))
+    (kept,) = on_disk(live).scene.track("chords_harmony").events
+    assert (kept.id, kept.status, kept.source_pass) == (d.id, status, "A")
+    for end in (13.0, 13.8):
+        live.draft([("chords_harmony", chord(10.0, end, "G", **DRAFT).model_copy(update={"id": d.id}))])
+        first, rest = on_disk(live).scene.track("chords_harmony").events
+        assert first == kept
+        assert (rest.status, rest.start_sample, rest.end_sec) == ("draft", live.judged, end) and rest.id != d.id
 
 
 def test_a_residual_region_always_points_to_an_event_that_exists(live):

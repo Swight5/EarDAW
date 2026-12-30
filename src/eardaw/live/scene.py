@@ -146,7 +146,7 @@ class LiveScene:
         self._beat_confidence: list[tuple[float, int]] = []
         self._chroma = np.zeros((0, 12))
         self._used: set[str] = set()
-        self._renamed: dict[str, str] = {}  # a draft that goes on after its first part was replaced has a new id
+        self._renamed: dict[str, str] = {}  # a draft that goes on after Pass B decided about its first part has a new id
         self.facts: dict[str, dict[str, Any]] = {}  # the same, for each track
         self.sections: list[Section] = []
         self._lock = threading.RLock()
@@ -236,7 +236,8 @@ class LiveScene:
                 e = e.model_copy(update={"start_sample": at, "start_sec": at / self.sr})
             else:
                 return None
-        if i not in self.events and i in self._used:
+        decided = i not in self.events or self.events[i][1].status != "draft"
+        if decided and i in self._used:  # Pass B replaced the first part or kept it, so what goes on is an event of its own
             i = self._renamed[e.id] = self._new_id("rest", i)
         return e.model_copy(update={"id": i})
 
