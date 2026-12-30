@@ -15,6 +15,8 @@ def _portaudio() -> Any:
         import sounddevice
     except (ImportError, OSError) as e:  # on Linux, PortAudio itself is a system package
         raise MicrophoneError(f"PortAudio is missing ({e}); on Linux, install the package libportaudio2") from e
+    except Exception as e:  # its own PortAudioError, which cannot be imported when this happens: containers and servers have no sound
+        raise MicrophoneError(f"there is no sound system on this computer ({e})") from e
     return sounddevice
 
 

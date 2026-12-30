@@ -1,5 +1,6 @@
 """The thin layer over PortAudio, with a stand-in for the device. No test ever opens a real microphone."""
 
+import sys
 from types import SimpleNamespace
 
 import numpy as np
@@ -90,3 +91,12 @@ def test_a_device_that_will_not_open(device, monkeypatch):
     with pytest.raises(MicrophoneError, match="unavailable"):
         mic.start(lambda *a: None, lambda: None)
     mic.stop()
+
+
+def test_a_computer_without_a_sound_system(tmp_path, monkeypatch):
+    """Containers and servers: PortAudio is installed, but it raises an error of its own while it is imported."""
+    (tmp_path / "sounddevice.py").write_text("class PortAudioError(Exception): pass\nraise PortAudioError(\"PulseAudio_Initialize: Can't connect to server\")\n")
+    monkeypatch.syspath_prepend(tmp_path)
+    monkeypatch.delitem(sys.modules, "sounddevice", raising=False)
+    with pytest.raises(MicrophoneError, match="no sound system.*PulseAudio"):
+        Microphone()
