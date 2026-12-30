@@ -113,6 +113,13 @@ class TestWorkflows:
         assert "node-version: 24" in ci and '"version": "24"' in container
 
 
+def test_the_studio_starts_with_the_container():
+    """Not when the editor attaches: while the visitor had not trusted the folder yet, that command never ran."""
+    text = (ROOT / ".devcontainer/devcontainer.json").read_text("utf-8")
+    assert '"postStartCommand": "bash .devcontainer/start-studio.sh"' in text and "postAttachCommand" not in text
+    subprocess.run(["bash", "-n", ROOT / ".devcontainer/start-studio.sh"], check=True)
+
+
 def test_both_guides_for_agents_say_the_same():
     claude, cursor = (ROOT / "CLAUDE.md").read_text("utf-8"), (ROOT / ".cursorrules").read_text("utf-8")
     for part in ("Rules that must hold", "Commands"):
