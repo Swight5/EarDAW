@@ -44,7 +44,9 @@ jobs:
           - { part: unit, os: macos-latest, python: "3.12", files: tests/unit plugins }
           - { part: plugins and studio, os: ubuntu-latest, python: "3.12", files: plugins tests/integration/test_studio.py tests/integration/test_cli.py }
           - { part: agents and demo, os: ubuntu-latest, python: "3.12", files: tests/integration/test_mcp.py tests/integration/test_sandbox.py tests/integration/test_service.py tests/integration/test_demo.py }
-          - { part: files and live, os: ubuntu-latest, python: "3.12", files: tests/integration/test_offline.py tests/integration/test_listen.py tests/integration/test_live.py tests/integration/test_mcp_live.py }
+          - { part: files and listening, os: ubuntu-latest, python: "3.12", files: tests/integration/test_offline.py tests/integration/test_listen.py tests/integration/test_mcp_live.py }
+          # one at a time: this one also measures how quickly drafts appear, and neighbours would make them late
+          - { part: live, os: ubuntu-latest, python: "3.12", workers: 1, files: tests/integration/test_live.py }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -55,7 +57,7 @@ jobs:
       - if: runner.os == 'Linux'
         run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends libportaudio2 ffmpeg
       - run: uv sync --locked --python ${{ matrix.python }}
-      - run: uv run --no-sync pytest -n auto --dist loadscope ${{ matrix.files }}
+      - run: uv run --no-sync pytest -n ${{ matrix.workers || 'auto' }} --dist loadscope ${{ matrix.files }}
 
   ui:
     name: Studio page
