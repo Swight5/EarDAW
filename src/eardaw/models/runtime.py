@@ -2,12 +2,41 @@
 
 from __future__ import annotations
 
+import contextlib
 import os
+import tempfile
+from collections.abc import Iterator
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
-import onnxruntime as ort
+
+@contextlib.contextmanager
+def _without_device_notes() -> Iterator[None]:
+    """On virtual machines, onnxruntime warns about a virtual device while it is imported, before its log level can be set.
+
+    Only that line is hidden. Everything else that is written to the error output meanwhile appears right after.
+    """
+    try:
+        real = os.dup(2)
+    except OSError:  # a program without an error output
+        yield
+        return
+    with tempfile.TemporaryFile() as held:
+        os.dup2(held.fileno(), 2)
+        try:
+            yield
+        finally:
+            os.dup2(real, 2)
+            os.close(real)
+            held.seek(0)
+            for line in held:
+                if b"device_discovery.cc" not in line:
+                    os.write(2, line)
+
+
+with _without_device_notes():
+    import onnxruntime as ort
 
 DATA = Path(__file__).parent / "data"
 
