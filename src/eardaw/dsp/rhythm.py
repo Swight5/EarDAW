@@ -224,7 +224,7 @@ def regular_beats(marks: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
 
 
 def beat_network(checkpoint: str, device: str = "cpu") -> Callable[[np.ndarray, int], tuple[np.ndarray, np.ndarray]]:
-    from beat_this.inference import Audio2Beats
+    from beat_this.inference import Audio2Beats  # pyright: ignore[reportMissingImports]
 
     return Audio2Beats(checkpoint_path=checkpoint, device=device, dbn=False)
 

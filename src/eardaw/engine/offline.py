@@ -110,7 +110,7 @@ def devices(preferred: Device | None = None) -> list[Device]:
     """Devices to try, best first. The CPU is always the last resort."""
     found: list[Device] = []
     try:
-        import torch
+        import torch  # pyright: ignore[reportMissingImports]
     except ImportError:
         return ["cpu"]
     if torch.cuda.is_available():

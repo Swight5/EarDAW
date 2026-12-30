@@ -64,7 +64,7 @@ def _program(name: str, path: Path) -> LoadedAudio:
 
 
 def _pyav(path: Path) -> LoadedAudio:
-    import av
+    import av  # pyright: ignore[reportMissingImports]
 
     with av.open(str(path), options=FILES_ONLY) as container:
         if not container.streams.audio:

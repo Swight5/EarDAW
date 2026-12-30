@@ -135,8 +135,8 @@ class WakeWord:
 
     def __init__(self, phrase: str, cache: Path | None = None):
         try:
-            import sentencepiece
-            import sherpa_onnx
+            import sentencepiece  # pyright: ignore[reportMissingImports]
+            import sherpa_onnx  # pyright: ignore[reportMissingImports]
         except ImportError as e:
             raise PluginUnavailable("the wake phrase needs sherpa-onnx; run: pip install 'eardaw[live]'") from e
         try:
