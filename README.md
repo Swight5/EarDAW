@@ -7,8 +7,9 @@ words and sounds, and a list of what it could not explain.**
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/Swight5/EarDAW)
 
-<!-- DEMO: swap this picture for the 10-second GIF (docs/demo.gif) when it is made. Keep the text that describes it. -->
-![The studio: seven tracks with their notes, a mix fault pinned to bars 13 to 20, and next to them the text an agent reads](docs/studio.png)
+![Ten seconds without sound: the waveform of song.wav is split into drums, bass, chords and voice. A panel says that the tracks add up to the recording. The voice turns into the words "Hello agents, can you feel me?". The studio shows a mix fault, kick and bass masking each other from bar 13, next to the text an agent reads. Last, a click on the button Open in GitHub Codespaces.](docs/demo.gif)
+
+The song is the demo's own, heard from its mix alone. It really sings "Hello agent, can you hear me", so two of the words in the picture are wrong.
 
 ## Quick start
 
