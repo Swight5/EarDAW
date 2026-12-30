@@ -28,8 +28,9 @@ Then try [your own recordings](#use-your-own-recordings).
 
 No Python? The Codespaces button above opens the same thing in your browser, on a computer at GitHub.
 
-> **Status: early.** Analyzing files, listening live, the server for AI agents and the studio work. So far EarDAW has only been tested on
-> Apple Silicon. Reports from Linux, Windows and Intel Macs are very welcome. The [roadmap](ROADMAP.md) shows what comes next.
+> **Status: early.** Analyzing files, listening live, the server for AI agents and the studio work. It is built and measured on
+> Apple Silicon. CI also runs the tests on Linux, but without the larger models. Nobody has tried a real microphone, Windows or an Intel Mac yet, so
+> reports are very welcome. The [roadmap](ROADMAP.md) shows what comes next.
 
 ## What an agent sees
 

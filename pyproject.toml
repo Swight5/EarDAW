@@ -1,6 +1,6 @@
 [project]
 name = "eardaw"
-version = "0.1.0.dev0"
+version = "0.1.0"
 description = "Structured hearing for AI agents: audio in, a queryable, fully accounted-for project out."
 readme = "README.md"
 requires-python = ">=3.11,<3.14"

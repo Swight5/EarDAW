@@ -252,4 +252,4 @@ uv run python tools/check_studio.py
   described above. The time limit is 30 minutes by default.
 - **How clean the stems are** compared with other tools. `deep` uses HTDemucs as it is, so its published results apply to the stems
   before EarDAW moves melody and sound effects into tracks of their own.
-- **Windows, Linux, NVIDIA GPUs and Intel Macs.**
+- **Speed and quality on Windows, Linux, NVIDIA GPUs and Intel Macs.** CI runs the tests on Linux, but it measures nothing there.

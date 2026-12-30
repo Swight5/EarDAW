@@ -5,7 +5,7 @@ people need. [Tell us](https://github.com/Swight5/EarDAW/issues/new/choose) what
 
 ## Now: does it work on your computer?
 
-EarDAW was built and tested on one kind of computer, a Mac with Apple Silicon.
+EarDAW was built and measured on one kind of computer, a Mac with Apple Silicon. CI also runs the tests on Linux.
 
 - Linux, Windows and Intel Macs: run it, report what breaks, fix it
 - A real microphone in a real room. So far, live listening was only tested with a simulated one
