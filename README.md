@@ -97,7 +97,7 @@ cannot give it orders. [What an agent may not do](docs/ARCHITECTURE.md#what-an-a
 
 ```bash
 uv run eardaw analyze song.wav       # writes song.eardaw
-uv run eardaw show song.eardaw    # the project, bar by bar
+uv run eardaw show song.eardaw       # the project, bar by bar
 ```
 
 That is the `fast` mode. For real stems and for words, add the neural networks:
@@ -141,7 +141,7 @@ It shows the projects in `~/EarDAW`. Name other folders with `--allow ~/Music`. 
 
 ```bash
 uv sync --extra deep --extra asr-mlx --extra live     # on Windows and Linux: asr instead of asr-mlx
-uv run eardaw listen                               # Ctrl-C stops it
+uv run eardaw listen                                  # Ctrl-C stops it
 ```
 
 The first time, it asks whether it may use the microphone. Quick guesses appear within about a second, and the full analysis replaces them
