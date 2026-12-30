@@ -63,6 +63,34 @@ def heard(service, text="turn it up", accepted=False, reason="unknown_command", 
 
 
 class TestStarting:
+    @pytest.fixture
+    def slow_to_end(self, monkeypatch):
+        """A thread is still alive for a moment after its work is done. On a busy computer, that moment is long."""
+        real = Background._run
+        monkeypatch.setattr(Background, "_run", lambda self, *a: (real(self, *a), time.sleep(0.5)))
+
+    def test_after_a_failure_the_next_try_is_not_refused(self, slow_to_end):
+        b = Background(Service(fails="before"))
+        for _ in range(2):
+            with pytest.raises(PluginError, match="no such device"):
+                b.start(live=LIVE)
+            assert not b.running
+
+    def test_a_recording_that_ends_before_it_begins_keeps_nobody_waiting(self, slow_to_end, monkeypatch):
+        b, said = Background(service := Service()), []
+        monkeypatch.setattr(service, "listen", lambda *a, **k: None)
+
+        def start():
+            try:
+                b.start(live=LIVE)
+            except PluginError as e:
+                said.append(str(e))
+
+        t = threading.Thread(target=start, daemon=True)
+        t.start()
+        t.join(5)
+        assert said == ["the recording ended before it began"]
+
     def test_it_returns_as_soon_as_the_device_is_open(self, service):
         b = Background(service)
         assert b.start(live=LIVE)["device"] == "Mic" and b.running

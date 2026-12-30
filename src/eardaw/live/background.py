@@ -25,6 +25,7 @@ class Background:
         self.service = service
         self._news = threading.Condition()
         self._thread: threading.Thread | None = None
+        self._over = True
         self._started: Message | None = None
         self._finished: Message = {}
         self._project: ProjectReader | None = None
@@ -45,7 +46,7 @@ class Background:
 
     @property
     def running(self) -> bool:
-        return self._thread is not None and self._thread.is_alive()
+        return not self._over  # not whether the thread is alive: it still is for a moment after its last word
 
     def allowed(self, live: LiveOptions) -> LiveOptions:
         """The same options with the longest time that the owner of the microphone allows, if none was given. Raises if it is off."""
@@ -66,7 +67,7 @@ class Background:
             live = live if source else self.allowed(live)
             self._started, self._finished, self._project, self._error = None, {}, None, None
             self._commands.clear()
-            self._takes_commands = live.voice_commands
+            self._takes_commands, self._over = live.voice_commands, False
             self._thread = threading.Thread(target=self._run, args=(target, options, live, device, entry_point, source), name="eardaw-recording", daemon=True)
             self._thread.start()
             self._news.wait_for(lambda: self._started or self._error or not self.running)
@@ -81,7 +82,7 @@ class Background:
         except BaseException as e:
             error = e
         with self._news:
-            self._project, self._error = project, error
+            self._project, self._error, self._over = project, error, True
             self._news.notify_all()
 
     def ask_to_stop(self) -> None:
