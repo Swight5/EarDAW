@@ -1,4 +1,4 @@
-"""`stemsight mcp` as agents see it: a real process, spoken to by the official client. No test here opens a microphone."""
+"""`eardaw mcp` as agents see it: a real process, spoken to by the official client. No test here opens a microphone."""
 
 import json
 import os
@@ -9,10 +9,10 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from stemsight.plugins.testing import sample_analysis
-from stemsight.project import ProjectReader, read_float_wav, save_project, write_float_wav
-from stemsight.views.tokens import estimate
-from stemsight.views.untrusted import CLOSE, OPEN
+from eardaw.plugins.testing import sample_analysis
+from eardaw.project import ProjectReader, read_float_wav, save_project, write_float_wav
+from eardaw.views.tokens import estimate
+from eardaw.views.untrusted import CLOSE, OPEN
 from tests.synth.agent import agent, program
 from tests.synth.audio import SR, song
 
@@ -29,10 +29,10 @@ def place(tmp_path_factory):
     root = tmp_path_factory.mktemp("place").resolve()
     for name in ("music", "private", "home"):
         (root / name).mkdir()
-    save_project(sample_analysis(), root / "music" / "song.stemsight")
+    save_project(sample_analysis(), root / "music" / "song.eardaw")
     evil = sample_analysis()
     evil.scene.project_id = "private-song-00000000"
-    save_project(evil, root / "private" / "song.stemsight")
+    save_project(evil, root / "private" / "song.eardaw")
     write_float_wav(root / "music" / "loop.wav", song(120, repeats=1).audio, SR)
     write_float_wav(root / "private" / "loop.wav", song(120, repeats=1).audio, SR)
     (root / "music" / "sneaky.wav").symlink_to(root / "private" / "loop.wav")
@@ -42,7 +42,7 @@ def place(tmp_path_factory):
 
 @pytest.fixture(scope="module")
 def env(place):
-    return {"STEMSIGHT_CONFIG": place / "config.toml", "STEMSIGHT_OFFLINE": "1", "HOME": place / "home", "PATH": "/usr/bin:/bin"}
+    return {"EARDAW_CONFIG": place / "config.toml", "EARDAW_OFFLINE": "1", "HOME": place / "home", "PATH": "/usr/bin:/bin"}
 
 
 @pytest.fixture(scope="module")
@@ -154,7 +154,7 @@ class TestReading:
 class TestWriting:
     def test_analysing_a_file(self, bot, place):
         r = bot.call("analyze_file", path="loop.wav", speech=False)
-        project = ProjectReader(place / "music" / "loop.stemsight")
+        project = ProjectReader(place / "music" / "loop.eardaw")
         assert r.data["project_id"] == project.scene.project_id and Path(r.data["path"]) == project.root and project.verify() == []
         assert abs(r.data["overview"]["bpm"] - 120) < 1 and "The tracks add up" in r.text
         assert bot.call("get_scene_overview").data["project_id"] == r.data["project_id"], "it is the newest now"
@@ -165,18 +165,18 @@ class TestWriting:
         """Another one of that name may be a recording that cannot be made again."""
         write_float_wav(place / "music" / "song.wav", song(120, repeats=1).audio, SR)
         assert "not made from song.wav" in bot.refused("analyze_file", path="song.wav", speech=False, overwrite=True)
-        assert ProjectReader(place / "music" / "song.stemsight").scene.project_id == SAMPLE
+        assert ProjectReader(place / "music" / "song.eardaw").scene.project_id == SAMPLE
 
     def test_everything_together_is_the_recording(self, bot, place):
         r = bot.call("reassemble_audio", project_id=SAMPLE).data
         got, _ = read_float_wav(Path(r["path"]))
-        original, _ = read_float_wav(place / "music" / "song.stemsight" / "original.wav")
+        original, _ = read_float_wav(place / "music" / "song.eardaw" / "original.wav")
         assert r["adds_up"] and np.max(np.abs(got - original)) <= r["tolerance"]
 
     def test_a_solo_of_two_bars(self, bot, place):
         r = bot.call("reassemble_audio", project_id=SAMPLE, solo=["bass"], bar_start=2, bar_end=3, output="cuts/bass.wav").data
         got, sr = read_float_wav(place / "music" / "cuts" / "bass.wav")
-        stem = ProjectReader(place / "music" / "song.stemsight").part("bass", 2 * sr, 6 * sr)
+        stem = ProjectReader(place / "music" / "song.eardaw").part("bass", 2 * sr, 6 * sr)
         np.testing.assert_array_equal(got, stem)
         assert r["tracks"] == ["bass"] and "drums" in r["left_out"] and r["start_sec"] == 2
 
@@ -192,17 +192,17 @@ class TestSandbox:
     def test_reading_outside(self, bot, place, path):
         says = bot.refused("analyze_file", path=path.format(private=place / "private"), speech=False)
         assert "folders that may be used" in says or "not a path" in says or "at least 1" in says or "not" in says
-        assert not list((place / "private").glob("loop*.stemsight"))
+        assert not list((place / "private").glob("loop*.eardaw"))
 
     def test_a_file_that_is_missing_out_there_looks_like_one_that_exists(self, bot, place):
         a, b = (bot.refused("analyze_file", path=str(place / "private" / name)) for name in ("loop.wav", "missing.wav"))
         assert a.replace("loop.wav", "") == b.replace("missing.wav", "")
 
-    @pytest.mark.parametrize("output", ["../private/x.wav", "sneaky/x.wav", "/tmp/stemsight-x.wav", "{private}/x.wav", "song.stemsight/stems/bass.wav", "song.stemsight/original.wav", "x.sh"])
+    @pytest.mark.parametrize("output", ["../private/x.wav", "sneaky/x.wav", "/tmp/eardaw-x.wav", "{private}/x.wav", "song.eardaw/stems/bass.wav", "song.eardaw/original.wav", "x.sh"])
     def test_writing_outside_or_over_what_was_captured(self, bot, place, output):
         before = {p: p.stat().st_mtime_ns for p in place.rglob("*") if p.is_file()}
         bot.refused("reassemble_audio", project_id=SAMPLE, output=output.format(private=place / "private"))
-        assert {p: p.stat().st_mtime_ns for p in place.rglob("*") if p.is_file()} == before and not os.path.exists("/tmp/stemsight-x.wav")
+        assert {p: p.stat().st_mtime_ns for p in place.rglob("*") if p.is_file()} == before and not os.path.exists("/tmp/eardaw-x.wav")
 
     def test_a_project_out_there_cannot_be_opened_by_its_id(self, bot):
         assert "there is no project" in bot.refused("get_scene_overview", project_id="private-song-00000000")
@@ -210,11 +210,11 @@ class TestSandbox:
     def test_a_project_whose_files_are_links_to_the_outside(self, bot, place):
         analysis = sample_analysis()
         analysis.scene.project_id = "trojan-song-00000000"
-        root = place / "music" / "trojan.stemsight"
+        root = place / "music" / "trojan.eardaw"
         save_project(analysis, root)
         for rel in ("critique.json", "revisions.jsonl", "stems/bass.wav"):
             (root / rel).unlink(missing_ok=True)
-            (root / rel).symlink_to(place / "private" / "song.stemsight" / rel)
+            (root / rel).symlink_to(place / "private" / "song.eardaw" / rel)
         os.utime(root / "scene.json", (1, 1))
         for tool, args in (("critique_audio", {}), ("get_refinement_diff", {"from_revision": 0}), ("reassemble_audio", {"solo": ["bass"]})):
             assert "outside the project" in bot.refused(tool, project_id="trojan-song-00000000", **args)
@@ -233,10 +233,10 @@ class TestMicrophone:
 
     def test_broken_settings_are_no_permission(self, place, env):
         settings = place / "later.toml"
-        with agent(program("mcp", "--allow", place / "music", env={**env, "STEMSIGHT_CONFIG": settings})) as a:
+        with agent(program("mcp", "--allow", place / "music", env={**env, "EARDAW_CONFIG": settings})) as a:
             settings.write_text("[microphone]\nallowed = yes\n")
             assert "later.toml" in a.refused("listen_start", duration_sec=1)
-        begun = subprocess.run([sys.executable, "-m", "stemsight", "mcp"], env={k: str(v) for k, v in env.items()} | {"STEMSIGHT_CONFIG": str(settings)}, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
+        begun = subprocess.run([sys.executable, "-m", "eardaw", "mcp"], env={k: str(v) for k, v in env.items()} | {"EARDAW_CONFIG": str(settings)}, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
         assert begun.returncode == 1 and "later.toml" in begun.stderr and begun.stdout == ""
 
 
@@ -252,8 +252,8 @@ def poisoned(place):
     speech.words[0].text = order
     door = next(e for e in scene.track("sfx_foley").events)
     door.tags[0].label = f"Door {order}"
-    save_project(analysis, place / "music" / "poisoned.stemsight")
-    os.utime(place / "music" / "poisoned.stemsight" / "scene.json", (1, 1))
+    save_project(analysis, place / "music" / "poisoned.eardaw")
+    os.utime(place / "music" / "poisoned.eardaw" / "scene.json", (1, 1))
 
 
 def test_nothing_that_was_said_can_leave_its_frame(bot, place):
@@ -294,7 +294,7 @@ def test_with_earshot(place, env, tmp_path):
         r = a.call("earshot_realness", project_id=SAMPLE, track="vocals").data
         assert r["p_real"] == 0.912 and "separation" in r["warning"]
         made = a.call("earshot_render_sfx", project_id=SAMPLE, description="a heavy door slams").data
-        root = place / "music" / "song.stemsight"
+        root = place / "music" / "song.eardaw"
         assert (root / made["files"][0]).parent == root / "renders" and ProjectReader(root).verify() == []
     calls = [json.loads(x) for x in (tmp_path / "calls.jsonl").read_text().splitlines()]
     assert {c["argv"][0] for c in calls} == {"doctor", "realness", "make"} and not any("GEMINI_API_KEY" in c["env"] for c in calls)
@@ -303,11 +303,11 @@ def test_with_earshot(place, env, tmp_path):
 def test_without_any_folder_it_keeps_to_one_of_its_own(place, env):
     with agent(program("mcp", env=env)) as a:
         assert "no project yet" in a.refused("get_scene_overview")
-        assert str(place / "home" / "StemSight") in a.refused("analyze_file", path=str(place / "music" / "loop.wav"))
-    assert (place / "home" / "StemSight").is_dir()
+        assert str(place / "home" / "EarDAW") in a.refused("analyze_file", path=str(place / "music" / "loop.wav"))
+    assert (place / "home" / "EarDAW").is_dir()
 
 
 def test_folders_from_the_settings(place, env, tmp_path):
     (tmp_path / "config.toml").write_text(f'[files]\nfolders = ["{place / "music"}"]\n')
-    with agent(program("mcp", env={**env, "STEMSIGHT_CONFIG": tmp_path / "config.toml"})) as a:
+    with agent(program("mcp", env={**env, "EARDAW_CONFIG": tmp_path / "config.toml"})) as a:
         assert a.call("get_scene_overview", project_id=SAMPLE).data["bpm"] == 120

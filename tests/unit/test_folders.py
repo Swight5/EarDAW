@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from stemsight.folders import Folders, NotAllowed
+from eardaw.folders import Folders, NotAllowed
 
 
 @pytest.fixture
@@ -121,16 +121,16 @@ class TestWriting:
 
     @pytest.mark.parametrize("inside", ["original.wav", "stems/drums.wav", "stems/new.wav", "scene.json", "midi/a.wav", "new.wav", "renders", "renders/../stems/a.wav"])
     def test_nothing_a_project_was_made_of_can_be_written(self, folders, place, inside):
-        project(place[0] / "song.stemsight")
+        project(place[0] / "song.eardaw")
         with pytest.raises(NotAllowed, match="renders"):
-            folders.new(f"song.stemsight/{inside}")
+            folders.new(f"song.eardaw/{inside}")
 
     def test_renders_go_into_the_folder_meant_for_them(self, folders, place):
-        root = project(place[0] / "song.stemsight")
+        root = project(place[0] / "song.eardaw")
         assert folders.new(root / "renders" / "a.wav") == root.resolve() / "renders" / "a.wav"
 
     def test_renders_that_are_a_link_to_the_stems(self, folders, place):
-        root = project(place[0] / "song.stemsight")
+        root = project(place[0] / "song.eardaw")
         (root / "renders").symlink_to(root / "stems")
         with pytest.raises(NotAllowed, match="renders"):
             folders.new(root / "renders" / "drums.wav")
@@ -165,12 +165,12 @@ class TestChoosingFolders:
 
 
 def test_a_whole_project_as_a_target_only_when_asked_for(tmp_path):
-    (tmp_path / "a.stemsight" / "inner").mkdir(parents=True)
-    (tmp_path / "a.stemsight" / "scene.json").write_text("{}")
+    (tmp_path / "a.eardaw" / "inner").mkdir(parents=True)
+    (tmp_path / "a.eardaw" / "scene.json").write_text("{}")
     f = Folders.of([tmp_path])
     with pytest.raises(NotAllowed):
-        f.new("a.stemsight")
-    assert f.new("a.stemsight", project_itself=True) == (tmp_path / "a.stemsight").resolve()
-    for inside in ("a.stemsight/stems", "a.stemsight/inner/b.stemsight"):
+        f.new("a.eardaw")
+    assert f.new("a.eardaw", project_itself=True) == (tmp_path / "a.eardaw").resolve()
+    for inside in ("a.eardaw/stems", "a.eardaw/inner/b.eardaw"):
         with pytest.raises(NotAllowed):
             f.new(inside, project_itself=True)

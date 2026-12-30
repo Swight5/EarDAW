@@ -3,8 +3,8 @@
 import numpy as np
 import pytest
 
-from stemsight.live.reconcile import continue_events, judge_drafts, quiet_cut
-from stemsight.schema import ChordEvent, DrumEvent, NoteEvent, SfxEvent, SpeechEvent, Tag, Word, event_id
+from eardaw.live.reconcile import continue_events, judge_drafts, quiet_cut
+from eardaw.schema import ChordEvent, DrumEvent, NoteEvent, SfxEvent, SpeechEvent, Tag, Word, event_id
 from tests.synth.audio import SR, tone
 
 

@@ -6,7 +6,7 @@ __pycache__/
 .hypothesis/
 dist/
 build/
-*.stemsight/
+*.eardaw/
 .DS_Store
 node_modules/
 .launch-drafts/

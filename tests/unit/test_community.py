@@ -55,7 +55,7 @@ class TestTickets:
 
     def test_every_name_in_code_marks_exists(self):
         """A hint that points to something that was renamed costs a beginner an evening."""
-        code = "".join(p.read_text("utf-8") for d in ("src/stemsight", "plugins", "tests", "tools", "ui/src") for p in (ROOT / d).rglob("*") if p.suffix in (".py", ".ts", ".tsx", ".toml", ".json", ".css") and "static" not in p.parts)
+        code = "".join(p.read_text("utf-8") for d in ("src/eardaw", "plugins", "tests", "tools", "ui/src") for p in (ROOT / d).rglob("*") if p.suffix in (".py", ".ts", ".tsx", ".toml", ".json", ".css") and "static" not in p.parts)
         known = manifest()["new_names"]
         for t in tickets():
             for name in re.findall(r"`([A-Za-z_][\w.]*)(?:\(.*?\))?`", " ".join([t["why"], *t["hints"], *t["done"]])):
@@ -73,14 +73,14 @@ class TestScript:
         assert asked == [] and "- [ ] " in r.stdout and tickets()[1]["files"][0] in r.stdout
 
     def test_it_creates_only_what_is_missing(self, gh):
-        r, asked = gh("--create", "--repo", "someone/stemsight", "--yes")
+        r, asked = gh("--create", "--repo", "someone/eardaw", "--yes")
         made = [a for a in asked if a[:2] == ["issue", "create"]]
         assert r.returncode == 0, r.stderr
         assert [a[a.index("--title") + 1] for a in made] == [t["title"] for t in tickets()[1:]]
-        assert all(a[a.index("--repo") + 1] == "someone/stemsight" for a in asked)
+        assert all(a[a.index("--repo") + 1] == "someone/eardaw" for a in asked)
         assert {a[2] for a in asked if a[:2] == ["label", "create"]} == set(manifest()["labels"])
 
-    @pytest.mark.parametrize("args", [["--create"], ["--create", "--repo", "GITHUB_USERNAME/stemsight", "--yes"], ["--create", "--dry-run", "--repo", "a/b"], ["--create", "--repo", "a/b"]])
+    @pytest.mark.parametrize("args", [["--create"], ["--create", "--repo", "GITHUB_USERNAME/eardaw", "--yes"], ["--create", "--dry-run", "--repo", "a/b"], ["--create", "--repo", "a/b"]])
     def test_it_refuses_without_a_place_or_a_clear_yes(self, gh, args):
         r, asked = gh(*args)
         assert r.returncode != 0 and asked == []

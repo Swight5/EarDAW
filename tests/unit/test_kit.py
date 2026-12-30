@@ -3,8 +3,8 @@
 import numpy as np
 import pytest
 
-from stemsight.dsp.drums import classify_drums
-from stemsight.dsp.kit import find_foreign
+from eardaw.dsp.drums import classify_drums
+from eardaw.dsp.kit import find_foreign
 from tests.synth.audio import SR, drum_pattern, effect, place, random_kit
 
 BPM = 120
@@ -65,8 +65,8 @@ def test_a_low_rumble_after_rough_separation():
     """Fast mode leaves only part of a rumble in the drum stem, where it could pass for a tom."""
     from pathlib import Path
 
-    from stemsight.plugins import AudioBuffer, PluginContext
-    from stemsight.plugins.registry import discover
+    from eardaw.plugins import AudioBuffer, PluginContext
+    from eardaw.plugins.registry import discover
     from tests.synth.audio import song
 
     s = song(BPM, sfx_at=None)

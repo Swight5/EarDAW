@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from stemsight.dsp.drums import classify_drums
+from eardaw.dsp.drums import classify_drums
 from tests.synth.audio import (
     DRUMS,
     SR,

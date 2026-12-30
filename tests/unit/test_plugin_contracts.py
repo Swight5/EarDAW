@@ -2,14 +2,14 @@
 
 import pytest
 
-import stemsight.plugins.testing  # noqa: F401  (loads NumPy, which cannot be loaded again inside pytester)
+import eardaw.plugins.testing  # noqa: F401  (loads NumPy, which cannot be loaded again inside pytester)
 
 pytest_plugins = ["pytester"]
 
 SEPARATOR = """
 import numpy as np
-from stemsight.plugins import AudioBuffer, SeparatorPlugin
-from stemsight.plugins.testing import SeparatorContract
+from eardaw.plugins import AudioBuffer, SeparatorPlugin
+from eardaw.plugins.testing import SeparatorContract
 
 class Halves(SeparatorPlugin):
     id, version, license, method = "halves", "1.0.0", "MIT", "dsp"
@@ -24,9 +24,9 @@ class TestPlugin(SeparatorContract):
 """
 
 CLASSIFIER = """
-from stemsight.models.weights import Weight
-from stemsight.plugins import ClassifierPlugin, TagSpan
-from stemsight.plugins.testing import ClassifierContract
+from eardaw.models.weights import Weight
+from eardaw.plugins import ClassifierPlugin, TagSpan
+from eardaw.plugins.testing import ClassifierContract
 
 class Bells(ClassifierPlugin):
     id, version, license, labels = "bells", "1.0.0", "MIT", ("Bell",)

@@ -4,7 +4,7 @@ import json
 import numpy as np
 import soundfile as sf
 
-from stemsight.plugins.testing import ExporterContract, load_plugin
+from eardaw.plugins.testing import ExporterContract, load_plugin
 
 
 class TestStemsMidi(ExporterContract):

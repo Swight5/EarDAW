@@ -1,4 +1,4 @@
-"""`stemsight demo`: a project whose every part is known, because this program played it."""
+"""`eardaw demo`: a project whose every part is known, because this program played it."""
 
 import json
 import subprocess
@@ -8,11 +8,11 @@ import numpy as np
 import pytest
 import soundfile as sf
 
-from stemsight.audit.critique import critique
-from stemsight.demo import WORDS, build
-from stemsight.folders import Folders
-from stemsight.plugins.registry import discover
-from stemsight.service import SceneService
+from eardaw.audit.critique import critique
+from eardaw.demo import WORDS, build
+from eardaw.folders import Folders
+from eardaw.plugins.registry import discover
+from eardaw.service import SceneService
 
 
 @pytest.fixture(scope="module")
@@ -86,7 +86,7 @@ def test_every_run_makes_the_same(demo):
 
 def test_the_service_saves_it_with_the_sound_as_one_file(saved):
     project, folder, _ = saved
-    assert project.root == folder / "demo.stemsight" and project.verify() == [] and project.critique.findings
+    assert project.root == folder / "demo.eardaw" and project.verify() == [] and project.critique.findings
     x, sr = sf.read(folder / "demo.wav", dtype="float32")
     assert sr == 44100 and np.array_equal(x.T, project.original().samples)
 
@@ -95,14 +95,14 @@ def test_doing_it_again_changes_nothing_else(saved):
     project, folder, service = saved
     (project.root / "renders").mkdir(exist_ok=True)
     (project.root / "renders" / "mine.txt").write_text("keep")
-    assert service.demo().scene == project.scene and (folder / "demo.stemsight" / "renders" / "mine.txt").read_text() == "keep"
+    assert service.demo().scene == project.scene and (folder / "demo.eardaw" / "renders" / "mine.txt").read_text() == "keep"
 
 
 def test_it_never_replaces_somebody_elses_files(tmp_path):
     service = SceneService(discover(entry_points=False, user_dir=None), folders=Folders.of([tmp_path]))
     (tmp_path / "demo.wav").write_text("my own recording")
     project = service.demo()
-    assert (tmp_path / "demo.wav").read_text() == "my own recording" and project.root.name == "demo-2.stemsight" and (tmp_path / "demo-2.wav").exists()
+    assert (tmp_path / "demo.wav").read_text() == "my own recording" and project.root.name == "demo-2.eardaw" and (tmp_path / "demo-2.wav").exists()
 
 
 @pytest.mark.parametrize("exporter", ["midi_bundle", "stems_midi", "daw_markers", "captions", "agent_packet"])
@@ -112,6 +112,6 @@ def test_every_exporter_has_something_to_write(saved, exporter):
 
 
 def test_the_command(tmp_path):
-    out = subprocess.run([sys.executable, "-m", "stemsight", "demo", "-o", str(tmp_path)], capture_output=True, text=True, timeout=60)
-    assert out.returncode == 0 and "stemsight ui" in out.stdout and "masking" in out.stdout.lower(), out.stderr
-    assert json.loads((tmp_path / "demo.stemsight" / "scene.json").read_text())["project_id"].startswith("demo")
+    out = subprocess.run([sys.executable, "-m", "eardaw", "demo", "-o", str(tmp_path)], capture_output=True, text=True, timeout=60)
+    assert out.returncode == 0 and "eardaw ui" in out.stdout and "masking" in out.stdout.lower(), out.stderr
+    assert json.loads((tmp_path / "demo.eardaw" / "scene.json").read_text())["project_id"].startswith("demo")

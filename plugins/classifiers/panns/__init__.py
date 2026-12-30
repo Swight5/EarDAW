@@ -1,11 +1,11 @@
-"""Names everyday sounds with the small neural tagger that ships with StemSight."""
+"""Names everyday sounds with the small neural tagger that ships with EarDAW."""
 
 from __future__ import annotations
 
 import numpy as np
 
-from stemsight.models.labels import LABELS
-from stemsight.plugins import ClassifierPlugin, TagSpan
+from eardaw.models.labels import LABELS
+from eardaw.plugins import ClassifierPlugin, TagSpan
 
 TOP, FLOOR = 5, 0.1
 
@@ -17,7 +17,7 @@ class Panns(ClassifierPlugin):
     labels = LABELS
 
     def classify(self, audio, ctx):
-        from stemsight.models import tagger
+        from eardaw.models import tagger
 
         n = audio.samples.shape[1]
         starts, scores = tagger.scores(audio.samples.mean(0), audio.sample_rate)

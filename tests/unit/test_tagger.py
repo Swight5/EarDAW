@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from stemsight.models import tagger
+from eardaw.models import tagger
 from tests.synth.audio import SR, chord_progression, drum_loop
 from tests.synth.speech import speech_at
 

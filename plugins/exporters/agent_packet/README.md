@@ -3,7 +3,7 @@
 Writes the same description of a recording that an agent gets from `get_context_packet`, to paste into a chat or to keep.
 
 ```bash
-stemsight export song.stemsight --format agent_packet -o packet --set max_tokens=2000
+eardaw export song.eardaw --format agent_packet -o packet --set max_tokens=2000
 ```
 
 - `context.md` is the text. `context.json` has the same text with the budget, the estimated tokens and what was included.

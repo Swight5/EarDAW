@@ -1,4 +1,4 @@
-"""What `pip install stemsight` brings along must stay free of GPL and AGPL code, also inside binary wheels."""
+"""What `pip install eardaw` brings along must stay free of GPL and AGPL code, also inside binary wheels."""
 
 import re
 import tomllib
@@ -55,8 +55,8 @@ def test_no_core_wheel_hides_a_gpl_library(core):
 
 
 def test_every_model_we_ship_or_download_is_listed_with_its_license():
-    from stemsight.models.runtime import BUNDLED, DATA
-    from stemsight.models.weights import MANIFEST, model_list
+    from eardaw.models.runtime import BUNDLED, DATA
+    from eardaw.models.weights import MANIFEST, model_list
 
     text = (ROOT / "THIRD_PARTY_LICENSES.md").read_text("utf-8")
     assert {p.name for p in DATA.iterdir()} == {*BUNDLED, "audioset_labels.txt"}

@@ -2,11 +2,11 @@
 
 import csv
 
-from stemsight.dsp.grid import grid_of
-from stemsight.plugins import ExporterPlugin
-from stemsight.project.midi import write_chord_guide, write_markers
-from stemsight.schema import ChordEvent, SfxEvent, SpeechEvent, UnclassifiedEvent
-from stemsight.views.untrusted import plain
+from eardaw.dsp.grid import grid_of
+from eardaw.plugins import ExporterPlugin
+from eardaw.project.midi import write_chord_guide, write_markers
+from eardaw.schema import ChordEvent, SfxEvent, SpeechEvent, UnclassifiedEvent
+from eardaw.views.untrusted import plain
 
 COLUMNS = ("type", "name", "start", "end", "start_sec", "end_sec", "bar", "beat", "bpm", "track", "confidence")
 

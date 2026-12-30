@@ -4,7 +4,7 @@ import tracemalloc
 import numpy as np
 import pytest
 
-from stemsight.dsp.fx import (
+from eardaw.dsp.fx import (
     eq_balance,
     fx_profile,
     pan,

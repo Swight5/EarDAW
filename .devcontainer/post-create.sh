@@ -5,9 +5,9 @@ set -euo pipefail
 uv sync --locked --python 3.12
 npm ci --prefix ui --ignore-scripts --no-audit --no-fund
 
-uv run --no-sync stemsight demo --quiet
-uv run --no-sync stemsight doctor
+uv run --no-sync eardaw demo --quiet
+uv run --no-sync eardaw doctor
 uv run --no-sync pytest tests/unit/test_schema.py tests/unit/test_residual.py tests/unit/test_accounting.py
 
 echo
-echo "Ready. Open the port 'StemSight Studio' to see the demo song, or pick an issue labelled 'good first issue'."
+echo "Ready. Open the port 'EarDAW Studio' to see the demo song, or pick an issue labelled 'good first issue'."

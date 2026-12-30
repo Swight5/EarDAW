@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from stemsight.dsp.effects import find_effects, take_out
+from eardaw.dsp.effects import find_effects, take_out
 from tests.synth.audio import SR, chord_progression, effect, place, song
 
 BPM = 120
@@ -61,8 +61,8 @@ def test_a_sound_striking_together_with_a_drum(name):
 
 def test_rough_separation_creates_no_sounds_of_its_own(tmp_path):
     """The fast separator spreads a kick up to 80 ms ahead of its attack."""
-    from stemsight.plugins import AudioBuffer, PluginContext
-    from stemsight.plugins.registry import discover
+    from eardaw.plugins import AudioBuffer, PluginContext
+    from eardaw.plugins.registry import discover
 
     separator = discover(entry_points=False, user_dir=None).get("separators", "dsp_hpss")()
     stems = {k: v.samples for k, v in separator.separate(AudioBuffer(SONG.audio, SR), PluginContext("cpu", tmp_path)).items()}

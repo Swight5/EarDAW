@@ -7,9 +7,9 @@ import numpy as np
 import pytest
 import soundfile as sf
 
-from stemsight.live.commands import WakeWord
-from stemsight.models.weights import WeightError
-from stemsight.plugins import PluginUnavailable
+from eardaw.live.commands import WakeWord
+from eardaw.models.weights import WeightError
+from eardaw.plugins import PluginUnavailable
 from tests.synth.speech import CACHE
 
 pytestmark = pytest.mark.models
@@ -44,13 +44,13 @@ def times(wake, x):
 
 @pytest.fixture(scope="module")
 def wake():
-    return detector("hey stemsight")
+    return detector("okay studio")
 
 
 @pytest.mark.parametrize("voice", ["Samantha", "Daniel", "Karen"])
 def test_it_hears_the_phrase_and_nothing_else(wake, voice):
-    assert len(times(wake, said("Hey StemSight, stop listening.", voice))) == 1
-    for other in ("Please stop listening to that song.", "Hey, step aside, the site is closed.", "They said the system might be ready."):
+    assert len(times(wake, said("Okay studio, stop listening.", voice))) == 1
+    for other in ("Please stop listening to that song.", "Okay, stupid question.", "The studio is closed today."):
         assert times(wake, said(other, voice)) == []
 
 

@@ -1,6 +1,6 @@
 # midnight
 
-The default dark theme of the studio, `stemsight ui`. Every track role has its own color. They were checked for people who see red,
+The default dark theme of the studio, `eardaw ui`. Every track role has its own color. They were checked for people who see red,
 green or blue differently, and names and patterns say the same as the colors do.
 
 A theme has no Python. Copy this folder, change the ID in `plugin.toml` and edit the colors in `theme.json`. All of them are required

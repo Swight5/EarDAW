@@ -1,7 +1,7 @@
 import pytest
 
-from stemsight.plugins.testing import sample_analysis
-from stemsight.views.query import Query, chord_name, find
+from eardaw.plugins.testing import sample_analysis
+from eardaw.views.query import Query, chord_name, find
 
 
 @pytest.fixture(scope="module")

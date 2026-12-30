@@ -1,4 +1,4 @@
-from stemsight.schema import (
+from eardaw.schema import (
     CaptureSource,
     Meta,
     NullTestResult,

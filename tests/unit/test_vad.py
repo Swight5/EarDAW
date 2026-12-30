@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from stemsight.models.vad import speech_regions
+from eardaw.models.vad import speech_regions
 from tests.synth.audio import SR, chord_progression, drum_loop
 from tests.synth.speech import speech_at
 

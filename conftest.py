@@ -3,7 +3,7 @@
 import os
 
 # Tests never download models: anything that is not already in the cache is skipped.
-os.environ.setdefault("STEMSIGHT_OFFLINE", "1")
+os.environ.setdefault("EARDAW_OFFLINE", "1")
 
 # Keep parallel workers from each claiming every CPU core.
 if "PYTEST_XDIST_WORKER" in os.environ:

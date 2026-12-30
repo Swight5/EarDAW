@@ -1,6 +1,6 @@
 # Third-party software and models
 
-StemSight's own code is under the [MIT license](LICENSE). This file lists everything it ships, downloads or works with.
+EarDAW's own code is under the [MIT license](LICENSE). This file lists everything it ships, downloads or works with.
 
 ## Shipped inside the package
 
@@ -21,7 +21,7 @@ The studio's page is built from [`ui/`](ui) and contains these. Their full texts
 
 ## Downloaded on first use, after asking
 
-StemSight does not distribute these files. It fetches them from their publishers, checks their SHA-256 and shows the
+EarDAW does not distribute these files. It fetches them from their publishers, checks their SHA-256 and shows the
 license before the download starts.
 
 | Model | Source | License |
@@ -31,7 +31,7 @@ license before the download starts.
 | `whisper-base-ct2` | [Whisper](https://github.com/openai/whisper) base, OpenAI, [converted](https://huggingface.co/Systran/faster-whisper-base) by Systran | MIT |
 | `whisper-large-v3-turbo-ct2` | Whisper large-v3-turbo, OpenAI, [converted](https://huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo) by Dropbox Dash | MIT |
 | `whisper-large-v3-turbo-mlx` | Whisper large-v3-turbo, OpenAI, [converted](https://huggingface.co/mlx-community/whisper-large-v3-turbo) by mlx-community, whose page states no license | MIT |
-| `moonshine-tiny-en` | [Moonshine](https://github.com/moonshine-ai/moonshine) tiny for English, Useful Sensors, [converted](https://huggingface.co/csukuangfj2/sherpa-onnx-moonshine-tiny-en-quantized-2026-02-27) by the k2-fsa project. Some of its older models for other languages are not MIT, and StemSight uses none of them | MIT |
+| `moonshine-tiny-en` | [Moonshine](https://github.com/moonshine-ai/moonshine) tiny for English, Useful Sensors, [converted](https://huggingface.co/csukuangfj2/sherpa-onnx-moonshine-tiny-en-quantized-2026-02-27) by the k2-fsa project. Some of its older models for other languages are not MIT, and EarDAW uses none of them | MIT |
 | `sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01.tar.bz2` | [Wake phrase detector](https://github.com/k2-fsa/sherpa-onnx/releases/tag/kws-models) by the k2-fsa project, trained on GigaSpeech | Apache-2.0 |
 
 ## Installed by pip
@@ -52,13 +52,13 @@ both Apache-2.0. The sherpa-onnx package contains a copy of ONNX Runtime, which 
 The studio's server uses [FastAPI](https://github.com/fastapi/fastapi) (MIT), and [Starlette](https://github.com/Kludex/starlette),
 [Uvicorn](https://github.com/Kludex/uvicorn) and [websockets](https://github.com/python-websockets/websockets) (all BSD-3-Clause).
 
-If you build a product that bundles StemSight, leave out `media` and `asr` or check that the GPL suits you. On Apple
+If you build a product that bundles EarDAW, leave out `media` and `asr` or check that the GPL suits you. On Apple
 Silicon, `asr-mlx` transcribes speech without PyAV.
 
 ## Made to work with
 
 [Earshot](https://github.com/Leonxlnx/earshot) by [@Leonxlnx](https://github.com/Leonxlnx) lets coding agents judge and make
-sound effects. The `earshot_bridge` connector runs the copy that you installed yourself, as a separate program. StemSight contains no
+sound effects. The `earshot_bridge` connector runs the copy that you installed yourself, as a separate program. EarDAW contains no
 Earshot code and never installs it.
 Copyright (c) 2026 Leon Lin, MIT license.
 

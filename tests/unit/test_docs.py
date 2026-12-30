@@ -10,13 +10,13 @@ from pathlib import Path
 import pytest
 import typer
 
-from stemsight.cli import app
+from eardaw.cli import app
 
 pytest_plugins = ["pytester"]
 
 ROOT = Path(__file__).parents[2]
 PAGES = [*sorted(ROOT.glob("*.md")), *sorted((ROOT / "docs").rglob("*.md")), *sorted((ROOT / "plugins").glob("*/*/README.md"))]
-SCHEMAS = ROOT / "src/stemsight/schema"
+SCHEMAS = ROOT / "src/eardaw/schema"
 every_page = pytest.mark.parametrize("page", PAGES, ids=lambda p: str(p.relative_to(ROOT)))
 
 
@@ -49,9 +49,9 @@ def test_commands_and_their_options_exist(page):
     for _, code in blocks(page, "(?:bash|sh|console)"):
         for line in code.replace("\\\n", " ").splitlines():
             words = shlex.split(line, comments=True)
-            if "stemsight" not in words[:3]:
+            if "eardaw" not in words[:3]:
                 continue
-            words, command = words[words.index("stemsight") + 1 :], program
+            words, command = words[words.index("eardaw") + 1 :], program
             while words and hasattr(command, "commands") and not words[0].startswith("-"):
                 command = command.get_command(None, words[0])
                 assert command, line
@@ -67,7 +67,7 @@ def test_codes_and_extras_exist(page):
     source = "".join(f.read_text("utf-8") for d in ("src", "plugins") for f in (ROOT / d).rglob("*.py"))
     extras = tomllib.loads((ROOT / "pyproject.toml").read_text("utf-8"))["project"]["optional-dependencies"]
     assert [c for c in re.findall(r"`([A-Z]{2,}(?:_[A-Z]+)+)`", text) if c not in source] == []
-    assert {e for found in re.findall(r"stemsight\[([\w,-]+)\]", text) for e in found.split(",")} <= set(extras)
+    assert {e for found in re.findall(r"eardaw\[([\w,-]+)\]", text) for e in found.split(",")} <= set(extras)
 
 
 def names(node):
@@ -101,10 +101,10 @@ def test_every_bundled_plugin_explains_itself():
 
 
 def test_the_example_in_the_schema_guide_prints_what_it_says(tmp_path, monkeypatch, capsys):
-    from stemsight.plugins.testing import sample_analysis
-    from stemsight.project import save_project
+    from eardaw.plugins.testing import sample_analysis
+    from eardaw.project import save_project
 
-    save_project(sample_analysis(), tmp_path / "song.stemsight")
+    save_project(sample_analysis(), tmp_path / "song.eardaw")
     monkeypatch.chdir(tmp_path)
     page = ROOT / "docs/SCHEMA.md"
     exec(dict(blocks(page, "python"))["example.py"], {})
@@ -112,7 +112,7 @@ def test_the_example_in_the_schema_guide_prints_what_it_says(tmp_path, monkeypat
 
 
 def test_the_example_in_the_plugin_guide_works(pytester):
-    from stemsight.plugins.registry import discover
+    from eardaw.plugins.registry import discover
 
     page = ROOT / "docs/BUILDING_A_PLUGIN.md"
     files = {name: code for lang in ("toml", "python") for name, code in blocks(page, lang) if name}
@@ -149,13 +149,13 @@ def outline(source):
 
 def test_the_plugin_interface_in_the_architecture_is_the_real_one():
     shown = outline(dict(blocks(ROOT / "docs/ARCHITECTURE.md", "python"))["base.py"])
-    real = outline((ROOT / "src/stemsight/plugins/base.py").read_text("utf-8"))
+    real = outline((ROOT / "src/eardaw/plugins/base.py").read_text("utf-8"))
     assert len(real) > 20 and {k: v for k, v in real.items() if shown.get(k) != v} == {} and set(shown) == set(real)
 
 
 def test_the_tools_for_agents_in_the_architecture_are_the_real_ones():
-    from stemsight.mcp.tools import Tools
-    from stemsight.service import SceneService
+    from eardaw.mcp.tools import Tools
+    from eardaw.service import SceneService
 
     text = (ROOT / "docs/ARCHITECTURE.md").read_text("utf-8")
     told = dict(re.findall(r"^\| `([a-z_]+)\(([^)`]*)\)` \|", text, re.M))
@@ -172,7 +172,7 @@ def test_every_test_named_in_the_docs_exists():
 
 @pytest.mark.parametrize("page", ["README.md", "docs/ARCHITECTURE.md"])
 def test_the_agent_view_is_what_the_program_prints(page):
-    from stemsight.plugins.testing import sample_analysis
-    from stemsight.views import compact
+    from eardaw.plugins.testing import sample_analysis
+    from eardaw.views import compact
 
     assert dict(blocks(ROOT / page, "text"))["view"] == compact(sample_analysis().scene) + "\n"

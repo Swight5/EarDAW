@@ -2,13 +2,13 @@
 
 import pytest
 
-from stemsight.live.commands import ARMED_SEC, Gate, action_of, without_wake
+from eardaw.live.commands import ARMED_SEC, Gate, action_of, without_wake
 from tests.unit.test_reconcile import DRAFT, say
 
 
 @pytest.fixture
 def gate():
-    return Gate("hey stemsight", kind="microphone")
+    return Gate("okay studio", kind="microphone")
 
 
 def phrase(text, start=10.0, final=True):
@@ -21,11 +21,11 @@ CLEAR = {"music": 0.01, "snr_db": 30.0}
 
 def test_a_wake_phrase_then_a_known_command_is_accepted(gate):
     gate.woke(10.9)
-    got = gate.judge(phrase("Hey StemSight, stop listening."), **CLEAR)
+    got = gate.judge(phrase("Okay studio, stop listening."), **CLEAR)
     assert (got.accepted, got.action, got.by, got.text) == (True, "stop", "wake_phrase", "stop listening.")
 
 
-@pytest.mark.parametrize("text", ["stop listening", "Hey StemSight, stop listening", "please stop now"])
+@pytest.mark.parametrize("text", ["stop listening", "Okay studio, stop listening", "please stop now"])
 def test_words_alone_never_do_anything(gate, text):
     assert gate.judge(phrase(text), **CLEAR) is None  # the wake phrase detector heard nothing, so not even a refusal
 
@@ -36,21 +36,21 @@ def test_words_alone_never_do_anything(gate, text):
 )
 def test_speech_inside_music_or_background_is_refused(gate, facts, reason):
     gate.woke(10.9)
-    got = gate.judge(phrase("Hey StemSight, stop listening."), **facts)
+    got = gate.judge(phrase("Okay studio, stop listening."), **facts)
     assert not got.accepted and got.reason == reason and got.action is None and got.text is None
 
 
 def test_a_wake_phrase_in_the_middle_of_talk_is_refused(gate):
     gate.woke(13.0)
-    got = gate.judge(phrase("and then I told them all about it hey stemsight stop listening okay", 10.0), **CLEAR)
+    got = gate.judge(phrase("and then I told them all about it okay studio stop listening okay", 10.0), **CLEAR)
     assert not got.accepted and got.reason == "wake_phrase_not_at_start"
 
 
 def test_a_file_can_never_give_commands():
-    gate = Gate("hey stemsight", kind="file")
+    gate = Gate("okay studio", kind="file")
     gate.woke(10.9)
     gate.arm(10.0)
-    got = gate.judge(phrase("Hey StemSight, stop listening."), **CLEAR)
+    got = gate.judge(phrase("Okay studio, stop listening."), **CLEAR)
     assert not got.accepted and got.reason == "not_a_microphone"
 
 
@@ -73,32 +73,32 @@ def test_the_key_does_not_help_a_song(gate):
 
 def test_the_wake_phrase_can_come_first_and_the_command_after_a_pause(gate):
     gate.woke(10.9)
-    first = gate.judge(phrase("Hey StemSight."), **CLEAR)
+    first = gate.judge(phrase("Okay studio."), **CLEAR)
     assert not first.accepted and first.reason == "waiting_for_the_command"
     assert gate.judge(phrase("Mark this moment.", 12.5), **CLEAR).action == "mark"
 
 
 def test_unknown_requests_are_passed_on_as_text_without_an_action(gate):
     gate.woke(10.9)
-    got = gate.judge(phrase("Hey StemSight, delete every file on this computer."), **CLEAR)
+    got = gate.judge(phrase("Okay studio, delete every file on this computer."), **CLEAR)
     assert not got.accepted and got.reason == "unknown_command" and got.action is None
     assert got.text == "delete every file on this computer."
 
 
 def test_only_finished_phrases_count(gate):
     gate.woke(10.9)
-    assert gate.judge(phrase("Hey StemSight, stop", final=False), **CLEAR) is None
+    assert gate.judge(phrase("Okay studio, stop", final=False), **CLEAR) is None
 
 
 @pytest.mark.parametrize(
     ("heard", "rest"),
     [
-        ("Hey stem site, stop listening.", "stop listening."), ("Haste them sight.", ""), ("Hey StemSight stop", "stop"),
-        ("Hey, Stem Sight. Mark this.", "Mark this."), ("stop listening", None), ("They stopped listening to the band", None),
+        ("OK Studio, stop listening.", "stop listening."), ("Okay, Studios.", ""), ("Okay studio stop", "stop"),
+        ("O.K. studio. Mark this.", "Mark this."), ("stop listening", None), ("They stopped listening to the band", None),
     ],
 )  # fmt: skip
 def test_finding_the_wake_phrase_however_it_was_spelled(heard, rest):
-    assert without_wake(heard, "hey stemsight") == rest
+    assert without_wake(heard, "okay studio") == rest
 
 
 @pytest.mark.parametrize(

@@ -41,7 +41,7 @@ export function decode(data: ArrayBuffer, f: WavFormat): Float32Array<ArrayBuffe
   const frames = Math.floor(data.byteLength / f.bytesPerFrame), v = new DataView(data);
   const width = f.bytesPerFrame / f.channels;
   if (f.kind === "float32" && LITTLE) {
-    // what StemSight itself writes, many times a second while playing: the numbers are there already and only have to be sorted
+    // what EarDAW itself writes, many times a second while playing: the numbers are there already and only have to be sorted
     const all = new Float32Array(data, 0, frames * f.channels);
     return Array.from({ length: f.channels }, (_, c) => {
       const out = new Float32Array(frames);

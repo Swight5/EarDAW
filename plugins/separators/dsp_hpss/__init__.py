@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from stemsight.plugins import AudioBuffer, SeparatorPlugin
+from eardaw.plugins import AudioBuffer, SeparatorPlugin
 
 N_FFT, HOP = 4096, 512
 ACROSS_TIME, ACROSS_PITCH = 17, 31  # median lengths, in frames and bins
@@ -31,7 +31,7 @@ class DspHpss(SeparatorPlugin):
         import librosa
         from scipy.ndimage import grey_opening, median_filter
 
-        from stemsight.dsp.blocks import process_blocks
+        from eardaw.dsp.blocks import process_blocks
 
         sr, n = mix.sample_rate, mix.samples.shape[1]
         freqs = librosa.fft_frequencies(sr=sr, n_fft=N_FFT)

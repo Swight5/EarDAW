@@ -5,7 +5,7 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from stemsight.audit.residual import TOLERANCE, Stems, compute_residual, energy_shares, null_test
+from eardaw.audit.residual import TOLERANCE, Stems, compute_residual, energy_shares, null_test
 
 
 def _noise(seed, ch=2, n=4096, amp=0.3):

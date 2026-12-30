@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).parents[2]
-UI, PAGE = ROOT / "ui", ROOT / "src" / "stemsight" / "studio" / "static"
+UI, PAGE = ROOT / "ui", ROOT / "src" / "eardaw" / "studio" / "static"
 FREE = {"MIT", "ISC", "0BSD", "BSD-2-Clause", "BSD-3-Clause", "Apache-2.0", "OFL-1.1"}
 
 

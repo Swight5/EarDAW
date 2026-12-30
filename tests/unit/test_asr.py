@@ -1,8 +1,8 @@
 import numpy as np
 import pytest
 
-from stemsight.plugins import AudioBuffer
-from stemsight.plugins.asr import RATE, RawSegment, RawWord, transcribe_regions
+from eardaw.plugins import AudioBuffer
+from eardaw.plugins.asr import RATE, RawSegment, RawWord, transcribe_regions
 
 SR = 44100
 

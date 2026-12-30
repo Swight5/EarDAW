@@ -465,6 +465,101 @@ wheels = [
 ]
 
 [[package]]
+name = "eardaw"
+version = "0.1.0.dev0"
+source = { editable = "." }
+dependencies = [
+    { name = "fastapi" },
+    { name = "jsonschema" },
+    { name = "librosa", version = "0.11.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "librosa", version = "1.0.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.12.*'" },
+    { name = "librosa", version = "1.1.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.13'" },
+    { name = "mcp" },
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "onnxruntime" },
+    { name = "pydantic" },
+    { name = "pyloudnorm" },
+    { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "sounddevice" },
+    { name = "soundfile" },
+    { name = "soxr" },
+    { name = "symusic" },
+    { name = "typer" },
+    { name = "uvicorn" },
+    { name = "websockets" },
+]
+
+[package.optional-dependencies]
+asr = [
+    { name = "faster-whisper" },
+]
+asr-mlx = [
+    { name = "mlx-whisper", marker = "sys_platform != 'linux' and sys_platform != 'win32'" },
+]
+deep = [
+    { name = "beat-this" },
+    { name = "demucs" },
+    { name = "torch" },
+]
+live = [
+    { name = "sentencepiece" },
+    { name = "sherpa-onnx" },
+]
+media = [
+    { name = "av", version = "18.1.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "av", version = "19.1.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "hypothesis" },
+    { name = "pyright" },
+    { name = "pytest" },
+    { name = "pytest-xdist" },
+    { name = "ruff" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "av", marker = "extra == 'media'", specifier = ">=12" },
+    { name = "beat-this", marker = "(platform_machine != 'x86_64' and extra == 'deep') or (sys_platform != 'darwin' and extra == 'deep')", specifier = ">=1.1,<2" },
+    { name = "demucs", marker = "(platform_machine != 'x86_64' and extra == 'deep') or (sys_platform != 'darwin' and extra == 'deep')", specifier = ">=4.1,<5" },
+    { name = "fastapi", specifier = ">=0.115,<1" },
+    { name = "faster-whisper", marker = "extra == 'asr'", specifier = ">=1.2,<2" },
+    { name = "jsonschema", specifier = ">=4.23" },
+    { name = "librosa", specifier = ">=0.11,<2" },
+    { name = "mcp", specifier = ">=2.4,<3" },
+    { name = "mlx-whisper", marker = "platform_machine == 'arm64' and sys_platform == 'darwin' and extra == 'asr-mlx'", specifier = ">=0.4" },
+    { name = "numpy", specifier = ">=2.0" },
+    { name = "onnxruntime", specifier = ">=1.20" },
+    { name = "pydantic", specifier = ">=2.12" },
+    { name = "pyloudnorm", specifier = ">=0.1.1" },
+    { name = "scipy", specifier = ">=1.13" },
+    { name = "sentencepiece", marker = "extra == 'live'", specifier = ">=0.2" },
+    { name = "sherpa-onnx", marker = "extra == 'live'", specifier = ">=2.0,<3" },
+    { name = "sounddevice", specifier = ">=0.5" },
+    { name = "soundfile", specifier = ">=0.13" },
+    { name = "soxr", specifier = ">=0.5" },
+    { name = "symusic", specifier = ">=0.5" },
+    { name = "torch", marker = "(platform_machine != 'x86_64' and extra == 'deep') or (sys_platform != 'darwin' and extra == 'deep')", specifier = ">=2.6" },
+    { name = "typer", specifier = ">=0.16" },
+    { name = "uvicorn", specifier = ">=0.35" },
+    { name = "websockets", specifier = ">=13" },
+]
+provides-extras = ["deep", "asr", "asr-mlx", "live", "media"]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "hypothesis", specifier = ">=6" },
+    { name = "pyright", specifier = ">=1.1" },
+    { name = "pytest", specifier = ">=8" },
+    { name = "pytest-xdist", specifier = ">=3.6" },
+    { name = "ruff", specifier = ">=0.8" },
+]
+
+[[package]]
 name = "einops"
 version = "0.8.2"
 source = { registry = "https://pypi.org/simple" }
@@ -2442,101 +2537,6 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/91/87/250059077b15ef8892c054aa12a5cf4c7dc9e546c5d91bc07ccfb04c6e56/starlette-1.11.2.tar.gz", hash = "sha256:1b1fea89bb142be4c71d5f5570ad4f113a418c5909c5bb351a69a041a4cd89dc", size = 2752172, upload-time = "2026-12-19T14:19:32.972Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/4f/c5/fe416a5a1e7666ad242bfe3fc875a3e0bc41636d0dbe55392ea6cabdda36/starlette-1.11.2-py3-none-any.whl", hash = "sha256:90b90d0111f9dee1411d613b4a57efb31e6cd8c3f506efddd5f7b15dd32e1aa1", size = 81601, upload-time = "2026-12-19T14:19:31.431Z" },
-]
-
-[[package]]
-name = "stemsight"
-version = "0.1.0.dev0"
-source = { editable = "." }
-dependencies = [
-    { name = "fastapi" },
-    { name = "jsonschema" },
-    { name = "librosa", version = "0.11.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "librosa", version = "1.0.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.12.*'" },
-    { name = "librosa", version = "1.1.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.13'" },
-    { name = "mcp" },
-    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
-    { name = "onnxruntime" },
-    { name = "pydantic" },
-    { name = "pyloudnorm" },
-    { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
-    { name = "sounddevice" },
-    { name = "soundfile" },
-    { name = "soxr" },
-    { name = "symusic" },
-    { name = "typer" },
-    { name = "uvicorn" },
-    { name = "websockets" },
-]
-
-[package.optional-dependencies]
-asr = [
-    { name = "faster-whisper" },
-]
-asr-mlx = [
-    { name = "mlx-whisper", marker = "sys_platform != 'linux' and sys_platform != 'win32'" },
-]
-deep = [
-    { name = "beat-this" },
-    { name = "demucs" },
-    { name = "torch" },
-]
-live = [
-    { name = "sentencepiece" },
-    { name = "sherpa-onnx" },
-]
-media = [
-    { name = "av", version = "18.1.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "av", version = "19.1.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "hypothesis" },
-    { name = "pyright" },
-    { name = "pytest" },
-    { name = "pytest-xdist" },
-    { name = "ruff" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "av", marker = "extra == 'media'", specifier = ">=12" },
-    { name = "beat-this", marker = "(platform_machine != 'x86_64' and extra == 'deep') or (sys_platform != 'darwin' and extra == 'deep')", specifier = ">=1.1,<2" },
-    { name = "demucs", marker = "(platform_machine != 'x86_64' and extra == 'deep') or (sys_platform != 'darwin' and extra == 'deep')", specifier = ">=4.1,<5" },
-    { name = "fastapi", specifier = ">=0.115,<1" },
-    { name = "faster-whisper", marker = "extra == 'asr'", specifier = ">=1.2,<2" },
-    { name = "jsonschema", specifier = ">=4.23" },
-    { name = "librosa", specifier = ">=0.11,<2" },
-    { name = "mcp", specifier = ">=2.4,<3" },
-    { name = "mlx-whisper", marker = "platform_machine == 'arm64' and sys_platform == 'darwin' and extra == 'asr-mlx'", specifier = ">=0.4" },
-    { name = "numpy", specifier = ">=2.0" },
-    { name = "onnxruntime", specifier = ">=1.20" },
-    { name = "pydantic", specifier = ">=2.12" },
-    { name = "pyloudnorm", specifier = ">=0.1.1" },
-    { name = "scipy", specifier = ">=1.13" },
-    { name = "sentencepiece", marker = "extra == 'live'", specifier = ">=0.2" },
-    { name = "sherpa-onnx", marker = "extra == 'live'", specifier = ">=2.0,<3" },
-    { name = "sounddevice", specifier = ">=0.5" },
-    { name = "soundfile", specifier = ">=0.13" },
-    { name = "soxr", specifier = ">=0.5" },
-    { name = "symusic", specifier = ">=0.5" },
-    { name = "torch", marker = "(platform_machine != 'x86_64' and extra == 'deep') or (sys_platform != 'darwin' and extra == 'deep')", specifier = ">=2.6" },
-    { name = "typer", specifier = ">=0.16" },
-    { name = "uvicorn", specifier = ">=0.35" },
-    { name = "websockets", specifier = ">=13" },
-]
-provides-extras = ["deep", "asr", "asr-mlx", "live", "media"]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "hypothesis", specifier = ">=6" },
-    { name = "pyright", specifier = ">=1.1" },
-    { name = "pytest", specifier = ">=8" },
-    { name = "pytest-xdist", specifier = ">=3.6" },
-    { name = "ruff", specifier = ">=0.8" },
 ]
 
 [[package]]

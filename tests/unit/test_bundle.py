@@ -3,7 +3,7 @@ import json
 import numpy as np
 import pytest
 
-from stemsight.project import BundleError, ProjectReader, ProjectWriter
+from eardaw.project import BundleError, ProjectReader, ProjectWriter
 from tests.unit.factories import minimal_scene
 
 X = (np.random.default_rng(0).standard_normal((2, 88200)) * 1.5).astype(np.float32)
@@ -22,8 +22,8 @@ def write(path, overwrite=False, scale=0.7):
 
 
 def test_audio_round_trips_bit_exactly_even_above_full_scale(tmp_path):
-    write(tmp_path / "a.stemsight")
-    r = ProjectReader(tmp_path / "a.stemsight")
+    write(tmp_path / "a.eardaw")
+    r = ProjectReader(tmp_path / "a.eardaw")
     np.testing.assert_array_equal(r.original().samples, X)
     assert r.audio("drums").samples.dtype == np.float32
     assert r.verify() == []
@@ -55,7 +55,7 @@ def test_existing_project_is_kept_unless_overwrite(tmp_path):
 def test_overwrite_refuses_a_folder_that_is_not_ours(tmp_path):
     (tmp_path / "photos").mkdir()
     (tmp_path / "photos" / "cat.jpg").write_text("x")
-    with pytest.raises(BundleError, match="not a StemSight project"):
+    with pytest.raises(BundleError, match="not an EarDAW project"):
         write(tmp_path / "photos", overwrite=True)
     assert (tmp_path / "photos" / "cat.jpg").read_text() == "x"
 
@@ -102,12 +102,12 @@ def test_symlink_out_of_the_bundle_is_refused(tmp_path):
 
 
 def test_opening_something_else_gives_a_clear_error(tmp_path):
-    with pytest.raises(BundleError, match="not a StemSight project"):
+    with pytest.raises(BundleError, match="not an EarDAW project"):
         ProjectReader(tmp_path)
 
 
 def test_a_project_in_another_format_version_is_not_called_damaged(tmp_path):
-    p = tmp_path / "a.stemsight"
+    p = tmp_path / "a.eardaw"
     write(p)
     scene = json.loads((p / "scene.json").read_text())
     (p / "scene.json").write_text(json.dumps({**scene, "schema_version": "1.1.0", "mood": "sad"}))
@@ -130,7 +130,7 @@ def test_a_project_in_another_format_version_is_not_called_damaged(tmp_path):
 def test_a_half_written_file_is_named_in_one_line(tmp_path, name, read, keep):
     if name == "revisions.jsonl" and keep < 0.5:
         pytest.skip("nothing is left of its one line, and an empty log is a log without entries")
-    p = tmp_path / "a.stemsight"
+    p = tmp_path / "a.eardaw"
     write(p)
     if not (p / name).exists():
         (p / name).write_text('{"schema_version": "1.0.0", "project_id": "a", "revision_id": 1}')
@@ -146,7 +146,7 @@ def test_a_half_written_file_is_named_in_one_line(tmp_path, name, read, keep):
 
 
 def test_an_unexpected_field_is_named(tmp_path):
-    p = tmp_path / "a.stemsight"
+    p = tmp_path / "a.eardaw"
     write(p)
     scene = json.loads((p / "scene.json").read_text())
     scene["meta"]["mood"] = "sad"
@@ -158,7 +158,7 @@ def test_an_unexpected_field_is_named(tmp_path):
 @pytest.mark.parametrize("name", ["scene.json", "critique.json", "revisions.jsonl", "original.wav", "stems/drums.wav"])
 def test_a_project_cannot_hand_out_files_from_elsewhere_through_a_link(tmp_path, name):
     """Somebody else's project may hold links to private files of the reader."""
-    from stemsight.schema import CritiqueReport
+    from eardaw.schema import CritiqueReport
 
     write(tmp_path / "a")
     outside = tmp_path / "private"

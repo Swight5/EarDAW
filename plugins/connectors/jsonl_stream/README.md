@@ -1,9 +1,9 @@
 # jsonl_stream
 
-Writes what StemSight is doing as one line of JSON per message, so any program can follow along.
+Writes what EarDAW is doing as one line of JSON per message, so any program can follow along.
 
 ```bash
-stemsight analyze song.wav --connect jsonl_stream --set jsonl_path=progress.jsonl
+eardaw analyze song.wav --connect jsonl_stream --set jsonl_path=progress.jsonl
 ```
 
 Without `jsonl_path`, the lines go to standard output. The file is added to, never overwritten.

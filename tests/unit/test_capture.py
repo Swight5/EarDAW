@@ -7,8 +7,8 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from stemsight.live.capture import Recorder, Ring, Spool
-from stemsight.project import read_float_wav, write_float_wav
+from eardaw.live.capture import Recorder, Ring, Spool
+from eardaw.project import read_float_wav, write_float_wav
 
 SR = 48000
 FINE = SimpleNamespace(input_overflow=False)
@@ -84,7 +84,7 @@ class TestSpool:
         assert spool.read(4000, 9999).shape == (2, 1000)
 
     def test_refuses_to_outgrow_the_wav_format(self, spool, monkeypatch):
-        monkeypatch.setattr("stemsight.live.capture.LARGEST", 8 * 1000)
+        monkeypatch.setattr("eardaw.live.capture.LARGEST", 8 * 1000)
         with pytest.raises(OSError, match="4 GB"):
             spool.append(ramp(1001).T)
 

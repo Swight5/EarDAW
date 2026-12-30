@@ -2,9 +2,9 @@ import numpy as np
 import pytest
 from symusic import Score
 
-from stemsight.dsp.rhythm import BeatTrack, build_grid
-from stemsight.project.midi import write_midi
-from stemsight.schema import ChordEvent, DrumEvent, NoteEvent, PitchBend, Track, event_id
+from eardaw.dsp.rhythm import BeatTrack, build_grid
+from eardaw.project.midi import write_midi
+from eardaw.schema import ChordEvent, DrumEvent, NoteEvent, PitchBend, Track, event_id
 
 SR = 44100
 

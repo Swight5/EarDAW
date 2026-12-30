@@ -1,7 +1,7 @@
 import pytest
 
-from stemsight.plugins import Plugin, PluginContext
-from stemsight.plugins.pool import Pool
+from eardaw.plugins import Plugin, PluginContext
+from eardaw.plugins.pool import Pool
 
 
 @pytest.fixture

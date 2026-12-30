@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from stemsight.audit.coverage import event_coverage_pct, ring_out, significant_regions, uncovered_regions
+from eardaw.audit.coverage import event_coverage_pct, ring_out, significant_regions, uncovered_regions
 from tests.synth.audio import SR, noise_burst, place, stereo
 
 

@@ -3,8 +3,8 @@ from difflib import SequenceMatcher
 import numpy as np
 import pytest
 
-from stemsight.plugins import AudioBuffer, PluginContext, PluginUnavailable
-from stemsight.plugins.testing import TranscriberContract, load_plugin
+from eardaw.plugins import AudioBuffer, PluginContext, PluginUnavailable
+from eardaw.plugins.testing import TranscriberContract, load_plugin
 from tests.synth.audio import SR
 from tests.synth.speech import speech_at
 

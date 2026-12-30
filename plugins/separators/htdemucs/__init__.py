@@ -7,8 +7,8 @@ from importlib.util import find_spec
 
 import numpy as np
 
-from stemsight.models.weights import MANIFEST, WeightError, fetch, is_cached, is_offline
-from stemsight.plugins import AudioBuffer, Availability, PluginUnavailable, ResourceExhausted, SeparatorPlugin
+from eardaw.models.weights import MANIFEST, WeightError, fetch, is_cached, is_offline
+from eardaw.plugins import AudioBuffer, Availability, PluginUnavailable, ResourceExhausted, SeparatorPlugin
 
 WEIGHTS = "htdemucs.safetensors"
 RATE = 44100
@@ -40,7 +40,7 @@ class HTDemucs(SeparatorPlugin):
     def availability(cls, ctx):
         for package in ("torch", "demucs"):
             if find_spec(package) is None:
-                return Availability(False, f"{package} is not installed; run: pip install 'stemsight[deep]'")
+                return Availability(False, f"{package} is not installed; run: pip install 'eardaw[deep]'")
         if is_offline() and not is_cached(MANIFEST[WEIGHTS], ctx.cache_dir):
             return Availability(False, "HTDemucs weights are not downloaded and offline mode is on")
         return Availability(True)

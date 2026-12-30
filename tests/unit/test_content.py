@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from stemsight.engine.content import listen
+from eardaw.engine.content import listen
 from tests.synth.audio import SR, chord_progression, drum_loop, effect, place, song, tone
 from tests.synth.speech import speech_at
 

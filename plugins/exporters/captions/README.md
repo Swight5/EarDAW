@@ -4,7 +4,7 @@ Writes what was said and sung as subtitles. The words come from the final transc
 recording has music in it.
 
 ```bash
-stemsight export talk.stemsight --format captions -o captions
+eardaw export talk.eardaw --format captions -o captions
 ```
 
 | File | Holds |

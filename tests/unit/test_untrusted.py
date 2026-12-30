@@ -2,10 +2,10 @@
 
 import pytest
 
-from stemsight.plugins.testing import sample_analysis
-from stemsight.schema import Tag
-from stemsight.views import compact
-from stemsight.views.untrusted import CLOSE, OPEN, framed, plain
+from eardaw.plugins.testing import sample_analysis
+from eardaw.schema import Tag
+from eardaw.views import compact
+from eardaw.views.untrusted import CLOSE, OPEN, framed, plain
 
 
 @pytest.mark.parametrize(

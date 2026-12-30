@@ -7,8 +7,8 @@ import numpy as np
 import pytest
 import soundfile as sf
 
-from stemsight.ingest import AudioFileError, load_audio
-from stemsight.ingest.files import converters
+from eardaw.ingest import AudioFileError, load_audio
+from eardaw.ingest.files import converters
 from tests.synth.audio import SR, click_track, stereo
 
 CLICKS, BEATS = click_track(120, 4)
@@ -51,15 +51,15 @@ M4A = Path(__file__).parents[1] / "fixtures" / "clicks.m4a"  # CLICKS, encoded b
 def test_m4a_goes_through_a_converter_the_computer_has_and_stays_aligned(monkeypatch, converter):
     if converter not in converters():
         pytest.skip(f"{converter} is not on this computer")
-    monkeypatch.setattr("stemsight.ingest.files.converters", lambda: [converter])
+    monkeypatch.setattr("eardaw.ingest.files.converters", lambda: [converter])
     a = load_audio(M4A)
     assert a.codec == "m4a" and a.samples.shape[0] == 2 and a.sample_rate == SR and a.samples.dtype == np.float32
     assert abs(first_click(a.samples, SR) - 0.1) < 0.005 and abs(a.samples.shape[1] / SR - 4) < 0.06
 
 
 def test_without_a_converter_the_error_says_what_to_install(monkeypatch):
-    monkeypatch.setattr("stemsight.ingest.files.converters", lambda: [])
-    with pytest.raises(AudioFileError, match=r"clicks\.m4a.*ffmpeg.*stemsight\[media\]"):
+    monkeypatch.setattr("eardaw.ingest.files.converters", lambda: [])
+    with pytest.raises(AudioFileError, match=r"clicks\.m4a.*ffmpeg.*eardaw\[media\]"):
         load_audio(M4A)
 
 
@@ -94,7 +94,7 @@ def website():
 def test_a_playlist_cannot_reach_the_network(tmp_path, monkeypatch, website, converter):
     if converter not in converters():
         pytest.skip(f"{converter} is not on this computer")
-    monkeypatch.setattr("stemsight.ingest.files.converters", lambda: [converter])
+    monkeypatch.setattr("eardaw.ingest.files.converters", lambda: [converter])
     address, asked = website
     trap = tmp_path / "song.m3u8"
     trap.write_text(f"#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\n{address}/part.ts\n#EXT-X-ENDLIST\n")
@@ -108,7 +108,7 @@ def test_a_playlist_cannot_reach_another_file(tmp_path, monkeypatch, converter):
     """A playlist that calls itself a song could otherwise fetch sound from a folder that agents may not read."""
     if converter not in converters():
         pytest.skip(f"{converter} is not on this computer")
-    monkeypatch.setattr("stemsight.ingest.files.converters", lambda: [converter])
+    monkeypatch.setattr("eardaw.ingest.files.converters", lambda: [converter])
     (tmp_path / "private").mkdir()
     sf.write(tmp_path / "private" / "diary.mp3", X.T, SR)
     trap = tmp_path / "song.m4a"

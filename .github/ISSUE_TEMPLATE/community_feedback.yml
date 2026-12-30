@@ -1,5 +1,5 @@
 name: How was it?
-description: Tell us how StemSight worked for you, good or bad. No bug needed
+description: Tell us how EarDAW worked for you, good or bad. No bug needed
 labels: [feedback]
 body:
   - type: textarea
@@ -19,5 +19,5 @@ body:
     id: computer
     attributes:
       label: Your computer
-      description: So far StemSight has only been tested on Apple Silicon. A report from Linux, Windows or an Intel Mac is worth a lot.
+      description: So far EarDAW has only been tested on Apple Silicon. A report from Linux, Windows or an Intel Mac is worth a lot.
       placeholder: Ubuntu 26.04, Ryzen 7, RTX 4070

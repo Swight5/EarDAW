@@ -2,8 +2,8 @@ import numpy as np
 import pytest
 import soxr
 
-from stemsight.plugins import AudioBuffer, PluginUnavailable
-from stemsight.plugins.testing import TranscriberContract, load_plugin
+from eardaw.plugins import AudioBuffer, PluginUnavailable
+from eardaw.plugins.testing import TranscriberContract, load_plugin
 from tests.synth.audio import SR
 from tests.synth.speech import speech_at
 

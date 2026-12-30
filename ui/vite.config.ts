@@ -32,7 +32,7 @@ const papers: Plugin = {
   name: "papers",
   generateBundle() {
     this.emitFile({ type: "asset", fileName: "sources.sha256", source: `${sources()}\n` });
-    this.emitFile({ type: "asset", fileName: "licenses.txt", source: `The studio's page contains these works of others. StemSight itself is under the MIT license.\n\n${licenses()}` });
+    this.emitFile({ type: "asset", fileName: "licenses.txt", source: `The studio's page contains these works of others. EarDAW itself is under the MIT license.\n\n${licenses()}` });
   },
 };
 
@@ -41,7 +41,7 @@ export default defineConfig({
   plugins: [react(), papers],
   base: "/",
   build: {
-    outDir: "../src/stemsight/studio/static",
+    outDir: "../src/eardaw/studio/static",
     emptyOutDir: true,
     assetsInlineLimit: 0, // the page may only load files of its own server, no data: URLs
     modulePreload: { polyfill: false }, // it would be a script inside the page

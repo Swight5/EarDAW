@@ -2,7 +2,7 @@
 
     python scripts/seed_good_first_issues.py                                    # a dry run: lists them, sends nothing
     python scripts/seed_good_first_issues.py --show 3                           # one ticket in full
-    python scripts/seed_good_first_issues.py --create --repo OWNER/stemsight    # asks, then creates those that are missing
+    python scripts/seed_good_first_issues.py --create --repo OWNER/eardaw    # asks, then creates those that are missing
 
 Creating needs GitHub's program `gh`, signed in. The tickets are in good_first_issues.toml next to this file.
 """
@@ -88,7 +88,7 @@ def main() -> None:
 
     if args.create:
         if not args.repo or not re.fullmatch(r"[\w.-]+/[\w.-]+", args.repo) or "GITHUB_USERNAME" in args.repo:
-            parser.error("--create needs the real repository, for example --repo octocat/stemsight")
+            parser.error("--create needs the real repository, for example --repo octocat/eardaw")
         create(args.repo, data["labels"], tickets, args.yes)
     elif args.show is not None:
         if not 1 <= args.show <= len(tickets):

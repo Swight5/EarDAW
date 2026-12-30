@@ -21,7 +21,7 @@ new_names = ["pywhispercpp", "vosk", "jams", "MARKER", "TEMPOENVEX", "SimpleUDPC
 title = "Exporter: song lyrics as an LRC file"
 area = "Exporter"
 labels = ["good first issue", "plugin"]
-why = "Music players and karaoke programs show lyrics in time from `.lrc` files. StemSight already knows when every word is sung, and writes SRT and VTT, but not this format."
+why = "Music players and karaoke programs show lyrics in time from `.lrc` files. EarDAW already knows when every word is sung, and writes SRT and VTT, but not this format."
 files = ["plugins/exporters/captions/__init__.py", "plugins/exporters/captions/test_plugin.py", "docs/BUILDING_A_PLUGIN.md"]
 new_files = ["plugins/exporters/lrc"]
 hints = [
@@ -30,7 +30,7 @@ hints = [
   "Words come from strangers: pass every one through `plain`, as `captions` does, and make sure that `[` and `]` in a word can't look like a time.",
 ]
 done = [
-  "`stemsight export PROJECT --format lrc -o out` writes one `.lrc` file",
+  "`eardaw export PROJECT --format lrc -o out` writes one `.lrc` file",
   "A test compares the times with the words that `sample_analysis` is known to have",
   "A project without words raises `PluginError` with a reason that helps",
 ]
@@ -57,7 +57,7 @@ done = [
 title = "Exporter: a REAPER project with all stems in place"
 area = "Exporter"
 labels = ["good first issue", "plugin", "help wanted"]
-why = "A REAPER project is a text file, so StemSight can write one: every stem on its own track, the tempo set, and a marker for every section. One double click, and the whole recording is open and taken apart."
+why = "A REAPER project is a text file, so EarDAW can write one: every stem on its own track, the tempo set, and a marker for every section. One double click, and the whole recording is open and taken apart."
 files = ["plugins/exporters/stems_midi/__init__.py", "plugins/exporters/daw_markers/__init__.py", "docs/SCHEMA.md"]
 new_files = ["plugins/exporters/reaper"]
 hints = [
@@ -93,13 +93,13 @@ done = [
 title = "Exporter: JAMS files for music research"
 area = "Exporter"
 labels = ["good first issue", "plugin"]
-why = "JAMS is the JSON format that music researchers use for beats, chords, notes and sections. With it, StemSight's results could be scored with the usual tools, which is something that nobody has done yet."
+why = "JAMS is the JSON format that music researchers use for beats, chords, notes and sections. With it, EarDAW's results could be scored with the usual tools, which is something that nobody has done yet."
 files = ["plugins/exporters/agent_packet/__init__.py", "plugins/exporters/agent_packet/test_plugin.py", "docs/SCHEMA.md", "docs/MEASUREMENTS.md"]
 new_files = ["plugins/exporters/jams_file"]
 hints = [
   "The format is described at https://jams.readthedocs.io. Write the JSON yourself, then nobody needs another library.",
   "Start with beats, chords and notes. Chords have a notation of their own there, for example `E:min` for `Em`.",
-  "Put the version of StemSight into the metadata, and say that a program made the annotations, not a person.",
+  "Put the version of EarDAW into the metadata, and say that a program made the annotations, not a person.",
 ]
 done = [
   "One `.jams` file with beats, chords and notes, each with its confidence",
@@ -111,7 +111,7 @@ done = [
 title = "Classifier: recognize telephone tones"
 area = "Classifier"
 labels = ["good first issue", "plugin"]
-why = "Every key of a telephone plays exactly two known frequencies. So this is a classifier without any machine learning that can be almost perfect, and a good way to learn how StemSight names sounds."
+why = "Every key of a telephone plays exactly two known frequencies. So this is a classifier without any machine learning that can be almost perfect, and a good way to learn how EarDAW names sounds."
 files = ["plugins/classifiers/spectral_rules/__init__.py", "plugins/classifiers/spectral_rules/test_plugin.py", "docs/BUILDING_A_PLUGIN.md"]
 new_files = ["plugins/classifiers/telephone_tones"]
 hints = [
@@ -153,7 +153,7 @@ new_files = ["plugins/themes/daylight"]
 hints = [
   "Copy the folder `midnight`. Start with a light `background` and darken the track colors until the contrast test passes.",
   "`studio.css` always asks the browser for dark scroll bars and menus. Let `applyTheme` in `theme.ts` choose by the brightness of `background`.",
-  "Try it with `stemsight ui --theme daylight`, and look at the timeline, the search and the export window.",
+  "Try it with `eardaw ui --theme daylight`, and look at the timeline, the search and the export window.",
 ]
 done = [
   "The contrast test from `midnight` is copied and passes",
@@ -174,7 +174,7 @@ hints = [
   "The seven track colors must still differ for people who are color blind. The dev tools of Chrome can show the page the way they see it.",
 ]
 done = [
-  "`stemsight ui --theme high_contrast` works",
+  "`eardaw ui --theme high_contrast` works",
   "The contrast test passes with the higher limits",
   "The pull request has two pictures, one of them as seen with red-green color blindness",
 ]
@@ -184,7 +184,7 @@ title = "Speech: a plugin for whisper.cpp"
 area = "Speech"
 labels = ["good first issue", "plugin", "help wanted"]
 why = "whisper.cpp runs on almost anything, also without PyTorch and without the GPL parts that come with faster-whisper. Its Python package `pywhispercpp` is MIT, like the models."
-files = ["plugins/asr_dictation/faster_whisper/__init__.py", "plugins/asr_dictation/faster_whisper/test_plugin.py", "src/stemsight/models/weights.py", "THIRD_PARTY_LICENSES.md"]
+files = ["plugins/asr_dictation/faster_whisper/__init__.py", "plugins/asr_dictation/faster_whisper/test_plugin.py", "src/eardaw/models/weights.py", "THIRD_PARTY_LICENSES.md"]
 new_files = ["plugins/asr_dictation/whisper_cpp"]
 hints = [
   "`faster_whisper` shows the whole pattern. `transcribe_regions` does the bookkeeping, so you only turn one clip into `RawSegment` objects.",
@@ -192,7 +192,7 @@ hints = [
   "Return a reason from `availability` where the package is missing. Then all tests are skipped on computers without it.",
 ]
 done = [
-  "`stemsight analyze FILE --transcriber whisper_cpp` finds words in clear speech",
+  "`eardaw analyze FILE --transcriber whisper_cpp` finds words in clear speech",
   "`TranscriberContract` passes, and says that code and weights are MIT",
   "The model is listed in `THIRD_PARTY_LICENSES.md`",
 ]
@@ -202,7 +202,7 @@ title = "Speech: a plugin for Vosk"
 area = "Speech"
 labels = ["good first issue", "plugin"]
 why = "Vosk has models of about 40 MB for more than twenty languages and runs on small computers. That would bring words to people whose computer is too slow for Whisper."
-files = ["plugins/asr_dictation/moonshine/__init__.py", "plugins/asr_dictation/faster_whisper/__init__.py", "src/stemsight/models/weights.py", "THIRD_PARTY_LICENSES.md"]
+files = ["plugins/asr_dictation/moonshine/__init__.py", "plugins/asr_dictation/faster_whisper/__init__.py", "src/eardaw/models/weights.py", "THIRD_PARTY_LICENSES.md"]
 new_files = ["plugins/asr_dictation/vosk"]
 hints = [
   "Vosk wants 16 kHz mono as 16-bit numbers and gives JSON with a time and a confidence for every word, so `timing` can be model.",
@@ -210,7 +210,7 @@ hints = [
   "Models come as ZIP. Unpack only names that stay inside the target folder.",
 ]
 done = [
-  "`stemsight analyze FILE --transcriber vosk` finds words in clear speech",
+  "`eardaw analyze FILE --transcriber vosk` finds words in clear speech",
   "A test proves that a ZIP with `../` in a name is refused",
   "`TranscriberContract` passes where `vosk` is installed, and is skipped elsewhere",
 ]
@@ -219,7 +219,7 @@ done = [
 title = "Connector: send beats and chords over OSC"
 area = "Connector"
 labels = ["good first issue", "plugin"]
-why = "Lights, visuals and live-coding tools speak OSC. If StemSight told them about every revision while it listens, a stage could follow the music."
+why = "Lights, visuals and live-coding tools speak OSC. If EarDAW told them about every revision while it listens, a stage could follow the music."
 files = ["plugins/connectors/jsonl_stream/__init__.py", "plugins/connectors/jsonl_stream/README.md", "docs/BUILDING_A_PLUGIN.md"]
 new_files = ["plugins/connectors/osc"]
 hints = [
@@ -228,7 +228,7 @@ hints = [
   "Leave out file paths, names and all spoken words. They must not travel over a network unasked.",
 ]
 done = [
-  "`stemsight analyze FILE --connect osc` sends `analysis_progress` and `analysis_finished`",
+  "`eardaw analyze FILE --connect osc` sends `analysis_progress` and `analysis_finished`",
   "A test receives the messages on a free local port",
   "A test proves that no path and no word is ever sent",
 ]
@@ -246,7 +246,7 @@ hints = [
   "Accept only names of small letters, digits and underscores, and never write into a folder that exists.",
 ]
 done = [
-  "`stemsight new-plugin exporters my_format` makes a folder whose tests pass at once",
+  "`eardaw new-plugin exporters my_format` makes a folder whose tests pass at once",
   "A test makes a plugin and loads it with `load_folder`",
   "A bad name and an existing folder give exit code 2 and a clear reason",
 ]
@@ -256,7 +256,7 @@ title = "Test: no question from an agent may crash query_events"
 area = "Tests for agents"
 labels = ["good first issue", "tests"]
 why = "Agents send strange arguments. The tests try some by hand, but Hypothesis could try hundreds of combinations and find the one that nobody thought of."
-files = ["tests/unit/test_mcp_server.py", "tests/unit/test_query.py", "src/stemsight/mcp/tools.py", "src/stemsight/plugins/testing.py"]
+files = ["tests/unit/test_mcp_server.py", "tests/unit/test_query.py", "src/eardaw/mcp/tools.py", "src/eardaw/plugins/testing.py"]
 new_files = ["tests/unit/test_query_fuzz.py"]
 hints = [
   "Hypothesis is installed already. `test_residual.py` shows how it is used here.",
@@ -279,7 +279,7 @@ new_files = ["ui/tests/words.test.ts"]
 hints = [
   "`time.test.ts` shows the style. Run it with npm test in the folder `ui`.",
   "Check `title` and `detail` for each of the six types of event, and `size` around 1000 and a million.",
-  "Compare the names in `checkName` with the checks that the program really has, in `src/stemsight/audit/critique/checks.py`.",
+  "Compare the names in `checkName` with the checks that the program really has, in `src/eardaw/audit/critique/checks.py`.",
 ]
 done = [
   "Every function in `words.ts` has at least one test",
@@ -291,7 +291,7 @@ done = [
 title = "Docs: connect Cursor, VS Code, Codex and Zed"
 area = "Documentation"
 labels = ["good first issue", "documentation"]
-why = "The README only shows Claude Code. Other programs can use StemSight too, but each wants the same command in a file of its own."
+why = "The README only shows Claude Code. Other programs can use EarDAW too, but each wants the same command in a file of its own."
 files = ["README.md", "docs/ARCHITECTURE.md", "tests/unit/test_docs.py"]
 new_files = ["docs/CLIENTS.md"]
 hints = [
@@ -309,16 +309,16 @@ done = [
 title = "Try it on Windows, and let CI do the same"
 area = "Platforms"
 labels = ["good first issue", "help wanted", "tests"]
-why = "Nobody has ever run StemSight on Windows. The first person who does will find things, and every one of them is worth a small pull request."
-files = [".github/workflows/ci.yml", "docs/MEASUREMENTS.md", "README.md", "src/stemsight/project/bundle.py"]
+why = "Nobody has ever run EarDAW on Windows. The first person who does will find things, and every one of them is worth a small pull request."
+files = [".github/workflows/ci.yml", "docs/MEASUREMENTS.md", "README.md", "src/eardaw/project/bundle.py"]
 new_files = []
 hints = [
-  "Run `stemsight demo`, `stemsight ui` and `stemsight doctor`, then the unit tests. Post what you see, even if all of it works.",
+  "Run `eardaw demo`, `eardaw ui` and `eardaw doctor`, then the unit tests. Post what you see, even if all of it works.",
   "Good guesses for trouble: files that are still open when they are moved, paths with a backslash, and texts that are not read as UTF-8.",
   "When the unit tests pass, add a line for `windows` to the list of computers in `ci.yml`.",
 ]
 done = [
-  "The issue has the output of `stemsight doctor` and a list of what failed",
+  "The issue has the output of `eardaw doctor` and a list of what failed",
   "Each problem is fixed or has an issue of its own",
   "The unit tests run on Windows in CI, or the issue says what is still in the way",
 ]
@@ -327,11 +327,11 @@ done = [
 title = "Open the DAW markers in your DAW, and tell us what happens"
 area = "Documentation"
 labels = ["good first issue", "documentation", "feedback"]
-why = "StemSight writes tempo, sections and chords as MIDI for DAWs. The files were checked by a program, but nobody has opened them in FL Studio, Ableton Live, Logic, Cubase or REAPER yet. No code needed."
+why = "EarDAW writes tempo, sections and chords as MIDI for DAWs. The files were checked by a program, but nobody has opened them in FL Studio, Ableton Live, Logic, Cubase or REAPER yet. No code needed."
 files = ["plugins/exporters/daw_markers/README.md", "plugins/exporters/stems_midi/README.md"]
 new_files = []
 hints = [
-  "Run `stemsight demo`, then `stemsight export` on it with `--format daw_markers`, and import `tempo-and-markers.mid` first. The tempo must be 104.",
+  "Run `eardaw demo`, then `eardaw export` on it with `--format daw_markers`, and import `tempo-and-markers.mid` first. The tempo must be 104.",
   "Also import the stems from `stems_midi`, and look whether the drums sit on the grid.",
   "One DAW is enough. Say which version, what was imported, and what was left out.",
 ]

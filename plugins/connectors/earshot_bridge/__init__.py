@@ -1,4 +1,4 @@
-"""Runs the copy of Earshot that the user installed, as a program of its own. StemSight contains none of its code.
+"""Runs the copy of Earshot that the user installed, as a program of its own. EarDAW contains none of its code.
 
 Earshot is made by Leon Lin (@Leonxlnx), MIT license: https://github.com/Leonxlnx/earshot
 
@@ -18,8 +18,8 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from stemsight.plugins import AgentTool, Availability, ConnectorPlugin, PluginError, PluginUnavailable
-from stemsight.views.untrusted import plain
+from eardaw.plugins import AgentTool, Availability, ConnectorPlugin, PluginError, PluginUnavailable
+from eardaw.views.untrusted import plain
 
 HOME = "https://github.com/Leonxlnx/earshot"
 CREDIT = f"Earshot by Leon Lin (@Leonxlnx), MIT license, {HOME}"
@@ -111,9 +111,9 @@ def find(ctx):
 def run(program, args, limit):
     """One command, without a shell, without our input, offline. Returns (exit code, output, errors)."""
     if args[0] not in PATIENCE:
-        raise PluginError(f"StemSight never runs `earshot {args[0]}`")
+        raise PluginError(f"EarDAW never runs `earshot {args[0]}`")
     env = {k: os.environ[k] for k in SEEN if k in os.environ} | OFFLINE
-    with tempfile.TemporaryDirectory(prefix="stemsight-") as folder:
+    with tempfile.TemporaryDirectory(prefix="eardaw-") as folder:
         try:
             done = subprocess.run([str(program), *args], stdin=subprocess.DEVNULL, capture_output=True, timeout=limit, env=env, cwd=folder)
         except subprocess.TimeoutExpired:
@@ -223,7 +223,7 @@ class EarshotBridge(ConnectorPlugin):
         )  # fmt: skip
 
     def realness(self, service, ctx, args):
-        from stemsight.live.capture import Spool
+        from eardaw.live.capture import Spool
 
         program, report = self._ready(ctx)
         if missing := judging(report):
@@ -236,7 +236,7 @@ class EarshotBridge(ConnectorPlugin):
         if end - args.start_sec > LONGEST:
             raise ValueError(f"choose at most {LONGEST} s with start_sec and end_sec")
         x = project.part(args.track, round(args.start_sec * meta.sample_rate), round(end * meta.sample_rate))
-        with tempfile.TemporaryDirectory(prefix="stemsight-") as folder:
+        with tempfile.TemporaryDirectory(prefix="eardaw-") as folder:
             copy = Path(folder) / "sound.wav"
             with Spool(copy, meta.sample_rate, x.shape[0]) as out:
                 out.append(x)
@@ -254,7 +254,7 @@ class EarshotBridge(ConnectorPlugin):
         )  # fmt: skip
 
     def render(self, service, ctx, args):
-        from stemsight.render import publish_new
+        from eardaw.render import publish_new
 
         program, _ = self._ready(ctx)
         project = service.project(args.project_id)
@@ -263,7 +263,7 @@ class EarshotBridge(ConnectorPlugin):
         options += ["--dur", f"{args.seconds:g}"] if args.seconds else []
         options += ["--sound", args.sound] if args.sound else []
         name = "earshot-" + (re.sub(r"[^a-z0-9]+", "-", args.description.lower()).strip("-")[:40].rstrip("-") or "sound")
-        with tempfile.TemporaryDirectory(prefix="stemsight-") as made:
+        with tempfile.TemporaryDirectory(prefix="eardaw-") as made:
             # everything after "--" is words, whatever it looks like
             answer = ask(program, ["make", "-o", str(Path(made) / "take.wav"), *options, "--", args.description])
             takes = sorted((f for f in Path(made).glob("take*.wav") if f.is_file() and not f.is_symlink()), key=lambda f: (len(f.name), f.name))

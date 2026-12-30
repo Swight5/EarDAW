@@ -1,5 +1,5 @@
 [project]
-name = "stemsight"
+name = "eardaw"
 version = "0.1.0.dev0"
 description = "Structured hearing for AI agents: audio in, a queryable, fully accounted-for project out."
 readme = "README.md"
@@ -41,7 +41,7 @@ live = ["sherpa-onnx>=2.0,<3", "sentencepiece>=0.2"]
 media = ["av>=12"]
 
 [project.scripts]
-stemsight = "stemsight.cli:main"
+eardaw = "eardaw.cli:main"
 
 [dependency-groups]
 dev = ["pytest>=8", "pytest-xdist>=3.6", "hypothesis>=6", "ruff>=0.8", "pyright>=1.1"]
@@ -59,9 +59,9 @@ only-include = [
 ]
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/stemsight"]
+packages = ["src/eardaw"]
 [tool.hatch.build.targets.wheel.force-include]
-"plugins" = "stemsight/_bundled_plugins"
+"plugins" = "eardaw/_bundled_plugins"
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "plugins"]

@@ -5,12 +5,12 @@ import json
 import numpy as np
 import pytest
 
-from stemsight.audit.residual import compute_residual, energy_shares, null_test
-from stemsight.live.capture import Spool
-from stemsight.live.scene import EDGE_SEC, LiveScene, Window
-from stemsight.project import ProjectReader
-from stemsight.project.revisions import replay
-from stemsight.schema import (
+from eardaw.audit.residual import compute_residual, energy_shares, null_test
+from eardaw.live.capture import Spool
+from eardaw.live.scene import EDGE_SEC, LiveScene, Window
+from eardaw.project import ProjectReader
+from eardaw.project.revisions import replay
+from eardaw.schema import (
     CaptureSource,
     DrumEvent,
     NullTestResult,
@@ -37,7 +37,7 @@ def noise(seed, sec=SEC):
 
 @pytest.fixture
 def live(tmp_path):
-    root = tmp_path / "x.stemsight"
+    root = tmp_path / "x.eardaw"
     spool = Spool(root / "original.wav", SR, 2)
     scene = LiveScene(root, spool, CaptureSource(kind="microphone", name="test"), "test-live", "fast")
     yield scene
@@ -268,7 +268,7 @@ def test_a_window_may_not_leave_a_hole(live):
 
 def test_a_long_scene_is_written_in_small_pieces(live, monkeypatch):
     """Turning everything into text in one go would hold up all other threads, and the microphone's callback is one of them."""
-    from stemsight.live import scene as module
+    from eardaw.live import scene as module
 
     record(live, 12)
     live.draft([("drums", hit(0.01 * k, **DRAFT)) for k in range(900)])

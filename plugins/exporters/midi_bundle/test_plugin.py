@@ -1,8 +1,8 @@
 import pytest
 from symusic import Score
 
-from stemsight.plugins import PluginError
-from stemsight.plugins.testing import ExporterContract, load_plugin
+from eardaw.plugins import PluginError
+from eardaw.plugins.testing import ExporterContract, load_plugin
 
 
 class TestPlugin(ExporterContract):

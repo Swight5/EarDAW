@@ -10,12 +10,12 @@ import pytest
 import soundfile as sf
 from typer.testing import CliRunner
 
-from stemsight.audit.critique import critique
-from stemsight.cli import app
-from stemsight.models.weights import MANIFEST
-from stemsight.plugins.testing import sample_analysis
-from stemsight.project import ProjectReader, read_float_wav, save_project, write_float_wav
-from stemsight.views import compact
+from eardaw.audit.critique import critique
+from eardaw.cli import app
+from eardaw.models.weights import MANIFEST
+from eardaw.plugins.testing import sample_analysis
+from eardaw.project import ProjectReader, read_float_wav, save_project, write_float_wav
+from eardaw.views import compact
 from tests.synth.audio import SR, song
 
 
@@ -36,12 +36,12 @@ def recording(tmp_path_factory):
 @pytest.fixture(scope="module")
 def project(tmp_path_factory):
     a = sample_analysis()
-    return save_project(a, tmp_path_factory.mktemp("s") / "sample.stemsight", critique=critique(a.scene, a.mix, a.audio)).root
+    return save_project(a, tmp_path_factory.mktemp("s") / "sample.eardaw", critique=critique(a.scene, a.mix, a.audio)).root
 
 
 @pytest.fixture(scope="module")
 def analyzed(recording, tmp_path_factory):
-    out = tmp_path_factory.mktemp("out") / "demo.stemsight"
+    out = tmp_path_factory.mktemp("out") / "demo.eardaw"
     return out, run("analyze", recording, "-o", out, "--no-speech")
 
 
@@ -51,7 +51,7 @@ class TestAnalyze:
         assert r.exit_code == 0, r.output
         assert ProjectReader(out).verify() == []
         assert "120.0 BPM · 4/4" in r.stdout and "TRACK" in r.stdout and "drums" in r.stdout
-        assert "Kick and bass share" in r.stdout and f"stemsight show {out}" in r.stdout
+        assert "Kick and bass share" in r.stdout and f"eardaw show {out}" in r.stdout
         assert "--quality deep" in r.stdout, "people should hear about the better mode"
         assert "separating" in r.stderr and "separating" not in r.stdout, "progress must not end up in a pipe"
         assert "transcribing speech" not in r.stderr, "--no-speech only looks for voices"
@@ -63,18 +63,18 @@ class TestAnalyze:
         assert run("analyze", recording, "-o", out, "--no-speech", "--force", "--quiet").exit_code == 0
 
     def test_the_next_command_can_be_pasted_even_with_spaces_in_the_name(self, recording, tmp_path):
-        out = tmp_path / "my song.stemsight"
-        assert f'stemsight show "{out}"' in run("analyze", recording, "-o", out, "--no-speech").stdout
+        out = tmp_path / "my song.eardaw"
+        assert f'eardaw show "{out}"' in run("analyze", recording, "-o", out, "--no-speech").stdout
 
     def test_json_for_programs(self, recording, tmp_path):
-        r = run("analyze", recording, "-o", tmp_path / "x.stemsight", "--no-speech", "--json")
+        r = run("analyze", recording, "-o", tmp_path / "x.eardaw", "--no-speech", "--json")
         data = json.loads(r.stdout)
-        assert data["path"] == str(tmp_path / "x.stemsight") and data["events"]["drums"] > 20
+        assert data["path"] == str(tmp_path / "x.eardaw") and data["events"]["drums"] > 20
         assert [f["check"] for f in data["critique"]["findings"]] == ["masking"] and isinstance(data["diagnostics"], list)
 
     def test_a_message_stream(self, recording, tmp_path):
         log = tmp_path / "log.jsonl"
-        r = run("analyze", recording, "-o", tmp_path / "x.stemsight", "--no-speech", "-Q", "--connect", "jsonl_stream", "--set", f"jsonl_path={log}")
+        r = run("analyze", recording, "-o", tmp_path / "x.eardaw", "--no-speech", "-Q", "--connect", "jsonl_stream", "--set", f"jsonl_path={log}")
         assert r.exit_code == 0 and r.stdout == ""
         assert [json.loads(line)["type"] for line in log.read_text().splitlines()][:: 10**6] == ["analysis_started"]
 
@@ -95,13 +95,13 @@ class TestDownloads:
     @pytest.fixture(autouse=True)
     def empty_cache(self, tmp_path, monkeypatch):
         pytest.importorskip("faster_whisper")
-        monkeypatch.setenv("STEMSIGHT_CACHE", str(tmp_path / "cache"))
-        monkeypatch.setenv("STEMSIGHT_OFFLINE", "0")
+        monkeypatch.setenv("EARDAW_CACHE", str(tmp_path / "cache"))
+        monkeypatch.setenv("EARDAW_OFFLINE", "0")
 
         def never(*_, **__):
             raise AssertionError("nothing may be downloaded without permission")
 
-        monkeypatch.setattr("stemsight.models.weights._pull", never)
+        monkeypatch.setattr("eardaw.models.weights._pull", never)
 
     def test_it_lists_size_and_license_and_stops_when_nobody_can_answer(self, recording, tmp_path):
         r = run("analyze", recording, "-o", tmp_path / "x")
@@ -109,7 +109,7 @@ class TestDownloads:
         assert "--yes" in r.stderr and "--no-speech" in r.stderr and not (tmp_path / "x").exists()
 
     def test_a_person_can_say_no(self, recording, tmp_path, monkeypatch):
-        monkeypatch.setattr("stemsight.cli._someone_is_there", lambda: True)
+        monkeypatch.setattr("eardaw.cli._someone_is_there", lambda: True)
         r = run("analyze", recording, "-o", tmp_path / "x", input="n\n")
         assert r.exit_code == 1 and not (tmp_path / "x").exists()
 
@@ -143,7 +143,7 @@ class TestShow:
 
     def test_not_a_project(self, tmp_path):
         r = run("show", tmp_path)
-        assert r.exit_code == 1 and "not a StemSight project" in r.stderr
+        assert r.exit_code == 1 and "not an EarDAW project" in r.stderr
 
 
 class TestCritique:
@@ -175,7 +175,7 @@ def test_export(project, tmp_path):
 def test_verify_finds_a_changed_file(project, tmp_path):
     r = run("verify", project)
     assert r.exit_code == 0 and "add up to the original" in r.stdout
-    copy = tmp_path / "copy.stemsight"
+    copy = tmp_path / "copy.eardaw"
     shutil.copytree(project, copy)
     x, sr = read_float_wav(copy / "stems/bass.wav")
     write_float_wav(copy / "stems/bass.wav", x + np.float32(1e-4), sr)
@@ -190,12 +190,12 @@ def test_plugins_are_listed_with_their_state():
 
 
 def test_a_plugin_that_crashes_when_asked_is_listed_with_the_reason(monkeypatch):
-    from stemsight.plugins.registry import PluginEntry, discover
+    from eardaw.plugins.registry import PluginEntry, discover
     from tests.integration.test_service import NoAnswer
 
     registry = discover(entry_points=False, user_dir=None)
     registry.entries["exporters", "no_answer"] = PluginEntry("exporters", "no_answer", "1", "MIT", "", "test", "here", NoAnswer)
-    monkeypatch.setattr("stemsight.service.discover", lambda: registry)
+    monkeypatch.setattr("eardaw.service.discover", lambda: registry)
     r = run("plugin", "list", "--kind", "exporters")
     assert r.exit_code == 0 and "midi_bundle" in r.stdout and "missing" in r.stdout and "no driver" in r.stdout
 
@@ -207,9 +207,9 @@ def test_commands_from_plugins_look_like_any_other():
 
 
 def test_the_installed_program():
-    r = subprocess.run([sys.executable, "-m", "stemsight", "--version"], capture_output=True, text=True, timeout=60)
-    assert r.returncode == 0 and r.stdout.startswith("StemSight ")
-    r = subprocess.run([sys.executable, "-m", "stemsight", "nonsense"], capture_output=True, text=True, timeout=60)
+    r = subprocess.run([sys.executable, "-m", "eardaw", "--version"], capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0 and r.stdout.startswith("EarDAW ")
+    r = subprocess.run([sys.executable, "-m", "eardaw", "nonsense"], capture_output=True, text=True, timeout=60)
     assert r.returncode == 2 and "nonsense" in r.stderr
 
 
@@ -218,11 +218,11 @@ class TestSetup:
 
     @pytest.fixture
     def fetched(self, tmp_path, monkeypatch):
-        monkeypatch.setenv("STEMSIGHT_CACHE", str(tmp_path))
-        monkeypatch.setenv("STEMSIGHT_OFFLINE", "0")
+        monkeypatch.setenv("EARDAW_CACHE", str(tmp_path))
+        monkeypatch.setenv("EARDAW_OFFLINE", "0")
         got = []
-        monkeypatch.setattr("stemsight.models.weights.fetch", lambda w, cache, progress: (got.append(w.name), progress(1.0)))
-        monkeypatch.setattr("stemsight.service.SceneService.downloads", lambda self, options, live=None: [MANIFEST["htdemucs.safetensors"]] if options.quality == "deep" and not got else [])
+        monkeypatch.setattr("eardaw.models.weights.fetch", lambda w, cache, progress: (got.append(w.name), progress(1.0)))
+        monkeypatch.setattr("eardaw.service.SceneService.downloads", lambda self, options, live=None: [MANIFEST["htdemucs.safetensors"]] if options.quality == "deep" and not got else [])
         return got
 
     def test_nothing_is_fetched_before_somebody_agreed(self, fetched):
@@ -240,6 +240,6 @@ class TestSetup:
 
 
 def test_an_agent_server_refuses_a_folder_that_is_not_there(tmp_path, monkeypatch):
-    monkeypatch.setenv("STEMSIGHT_CONFIG", str(tmp_path / "config.toml"))
+    monkeypatch.setenv("EARDAW_CONFIG", str(tmp_path / "config.toml"))
     r = run("mcp", "--allow", tmp_path / "missing")
     assert r.exit_code == 1 and "missing" in r.stderr and r.stdout == ""

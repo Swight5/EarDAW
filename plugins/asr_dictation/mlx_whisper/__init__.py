@@ -7,9 +7,9 @@ import platform
 import sys
 from importlib.util import find_spec
 
-from stemsight.models.weights import WeightError, fetch_folder, folder_files, folder_is_cached, is_offline
-from stemsight.plugins import Availability, PluginUnavailable, TranscriberPlugin
-from stemsight.plugins.asr import WHISPER_LANGUAGES, RawSegment, RawWord, transcribe_regions
+from eardaw.models.weights import WeightError, fetch_folder, folder_files, folder_is_cached, is_offline
+from eardaw.plugins import Availability, PluginUnavailable, TranscriberPlugin
+from eardaw.plugins.asr import WHISPER_LANGUAGES, RawSegment, RawWord, transcribe_regions
 
 MODEL = "whisper-large-v3-turbo-mlx"
 
@@ -31,7 +31,7 @@ class MlxWhisper(TranscriberPlugin):
         if sys.platform != "darwin" or platform.machine() != "arm64":
             return Availability(False, "needs a Mac with Apple Silicon")
         if find_spec("mlx_whisper") is None:
-            return Availability(False, "mlx-whisper is not installed; run: pip install 'stemsight[asr-mlx]'")
+            return Availability(False, "mlx-whisper is not installed; run: pip install 'eardaw[asr-mlx]'")
         if is_offline() and not folder_is_cached(MODEL, ctx.cache_dir):
             return Availability(False, f"{MODEL} is not downloaded and offline mode is on")
         return Availability(True)

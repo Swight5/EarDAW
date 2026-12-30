@@ -1,6 +1,6 @@
-# StemSight architecture
+# EarDAW architecture
 
-StemSight turns a recording into a project that an AI agent can read: separate tracks, notes, chords, drum hits, words,
+EarDAW turns a recording into a project that an AI agent can read: separate tracks, notes, chords, drum hits, words,
 sound effects and effect measurements, together with a calculation of where every part of the sound went.
 
 This page explains how it works, why it works that way, and what comes next. It holds the plan approved on 2026-12-24,
@@ -34,7 +34,7 @@ lists every difference and its reason.
 
 ## 2. How every sound is accounted for
 
-Separation is never perfect. It blurs, drops and misfiles sound. So StemSight keeps books, in two steps.
+Separation is never perfect. It blurs, drops and misfiles sound. So EarDAW keeps books, in two steps.
 
 ### Step 1: the tracks add up to the recording
 
@@ -61,7 +61,7 @@ separator even leaves no residual at all. So every track is also compared with i
    heard. Neither do `unclassified` events.
 2. **What is worth reporting.** Unexplained sound that lasts at least 50 ms, is louder than −60 dBFS and lies within 30 dB of the
    whole mix at that moment. The residual follows the same rule.
-3. **What is only a leak.** Stems hold faint copies of each other. In 24 bands between 40 Hz and 16 kHz, StemSight looks for
+3. **What is only a leak.** Stems hold faint copies of each other. In 24 bands between 40 Hz and 16 kHz, EarDAW looks for
    reported sound on another track that has at least twice the power (3 dB) at the same moment. If 80% or more of the leftover is
    hidden behind such a sound, it is a leak of it. In a track it is counted as `bleed_pct`, and in the residual it points to that
    event.
@@ -73,7 +73,7 @@ track by its energy.
 
 ### Sound moves, it never disappears
 
-Separators offer no track for a melody or for sound effects. StemSight makes these two by moving sound from one track to another
+Separators offer no track for a melody or for sound effects. EarDAW makes these two by moving sound from one track to another
 with weights `w` and `1 − w`, so the sum stays the same. Such tracks are marked `derived_mask`, because they sound worse than the
 stems of a neural network.
 
@@ -98,7 +98,7 @@ flowchart TD
 ```
 
 ```
-src/stemsight/
+src/eardaw/
   schema/      JSON Schemas (the contract), Pydantic models, and the rules a JSON Schema cannot express
   ingest/      file decoding
   live/        microphone, ring buffer and disk spool, both passes, reconciliation, dictation, voice commands
@@ -107,7 +107,7 @@ src/stemsight/
   separation/  runs separators, checks what they return, splits off the melody
   audit/       residual, coverage, critique
   engine/      the steps from audio to scene, for a file or for one window of a recording
-  project/     reading and writing .stemsight folders, MIDI
+  project/     reading and writing .eardaw folders, MIDI
   render/      solo, mute and time slices, checked against the original
   views/       compact text for agents and people, token budgets, search, and marks around untrusted words
   plugins/     plugin interfaces, discovery, contract tests
@@ -116,7 +116,7 @@ src/stemsight/
   cli/         the command line
   mcp/         the server for agents
   studio/      the studio's server, and static/ with its built page
-  demo/        the song that `stemsight demo` makes
+  demo/        the song that `eardaw demo` makes
 plugins/       sixteen working plugins, at least one of every kind
 ui/            the source of the studio's page: TypeScript, React, Canvas 2D
 tests/         synth/ builds audio with known answers; unit/ and integration/ check against them
@@ -126,7 +126,7 @@ Three boundaries keep this manageable:
 
 - `dsp/` and `audit/` work on arrays in memory and never touch the user's files.
 - Every front end goes through `service.py`, so the command line, the MCP server and the studio behave the same.
-- Heavy packages load only when something needs them, so `stemsight --help` stays quick.
+- Heavy packages load only when something needs them, so `eardaw --help` stays quick.
 
 ## 4. The engine
 
@@ -157,7 +157,7 @@ the same result again on the same computer. Between devices, neural output can d
 
 ### When something fails
 
-| What fails | What StemSight does | Recorded as |
+| What fails | What EarDAW does | Recorded as |
 |---|---|---|
 | A separator runs out of memory | Tries segments half and a quarter as long, then the next device, with the CPU last | `SEPARATOR_OOM` |
 | A separator lacks a package, model or device | Uses the next separator | `SEPARATOR_UNAVAILABLE` |
@@ -169,7 +169,7 @@ the same result again on the same computer. Between devices, neural output can d
 | A classifier is missing or crashes | Leaves it out from then on | `CLASSIFIER_UNAVAILABLE`, `CLASSIFIER_FAILED` |
 | A plugin crashes while closing | Goes on | `PLUGIN_CLOSE_FAILED` |
 | A plugin crashes when asked whether it can run | Treats it as unavailable, with that reason | as above for its kind |
-| A plugin cannot be loaded | Loads the others | `stemsight plugin list` and `stemsight doctor` |
+| A plugin cannot be loaded | Loads the others | `eardaw plugin list` and `eardaw doctor` |
 | A check of the critique crashes | Runs the other checks | `skipped_checks` |
 | A connector or listener crashes | Drops it | `SceneService.problems` |
 | The file contains NaN or infinity | Replaces those samples with silence | `AUDIO_REPAIRED` |
@@ -180,7 +180,7 @@ The order of separators is `htdemucs`, `dsp_hpss` for `deep`, and `dsp_hpss` for
 
 ### Listening live
 
-`stemsight listen` turns sound into a project while it is being played. Three things run side by side:
+`eardaw listen` turns sound into a project while it is being played. Three things run side by side:
 
 ```mermaid
 flowchart LR
@@ -266,7 +266,7 @@ crossfades of 30 ms.
    beat then moves to the real attack within 35 ms.
 4. **Bar lines** fall where accents, notes below 150 Hz and chord changes meet.
 5. `deep` takes beats and bar lines from [beat_this](https://github.com/CPJKU/beat_this). The network marks beats one by one, and in
-   busy passages it adds stray ones or changes to double time. So StemSight keeps the chain of marks whose spacing `d` stays closest to
+   busy passages it adds stray ones or changes to double time. So EarDAW keeps the chain of marks whose spacing `d` stays closest to
    whole beats: each mark in it counts 1, each step costs `15 · ln²(d / whole beats)` plus 0.3 for every beat that is missing. The
    length of a beat comes from the marks nearby, so the tempo can still change. Missing beats are filled in, and all beats move to the
    real attacks in the same way.
@@ -312,7 +312,7 @@ least 8 other hits.
 
 ### Other sounds
 
-A sound effect is a jump in energy that no note, chord, hit or word explains within 30 ms. In 48 bands, StemSight follows it until it
+A sound effect is a jump in energy that no note, chord, hit or word explains within 30 ms. In 48 bands, EarDAW follows it until it
 has fallen 22 dB below its peak, for up to 12 s. It has to reach −50 dBFS and come within 15 dB of the mix. What sounded just before
 and after counts as background and stays in the stem. Only the rest moves to `sfx_foley`. A pure tone without a name stays where it is,
 because it is more likely a note the network missed.
@@ -400,13 +400,13 @@ decoding is so quick (20 to 45 ms) that repeating it works as well. The first tr
 
 ### Voice commands
 
-`stemsight listen --voice-commands` obeys two requests: "stop listening" and "mark this". They count only after the wake phrase, "hey
-stemsight" unless changed, or after the Enter key.
+`eardaw listen --voice-commands` obeys two requests: "stop listening" and "mark this". They count only after the wake phrase, "okay
+studio" unless changed, or after the Enter key.
 
 sherpa-onnx documents custom wake phrases for its command line and for Android. They work from Python too, so no fallback was needed.
-Over five computer voices and three sentences each, the phrase was found 15 times out of 15, with no false alarm in 25 other sentences.
-Two things had to be found out by trying: the detector must start afresh for every phrase, or sound from before can hide the wake words,
-and it needs the spelling "stem sight" as well. Without the `live` extra or the model, the Enter key still works.
+Over five computer voices and three sentences each, the phrase was found 15 times out of 15, with no false alarm in 110 recordings of 22 other sentences.
+The detector must start afresh for every phrase, or sound from before can hide the wake words. The name of this program is no good as a wake
+phrase: to the detector, "hey EarDAW" sounds like "hey, your door". Without the `live` extra or the model, the Enter key still works.
 
 **Speech in captured audio is never a command by itself.** A request is refused, with the reason in the log, unless all of this is true:
 
@@ -450,14 +450,14 @@ The critique measures the mix and its stems and reports faults with place, stren
 A plugin is a folder in `plugins/<kind>/<name>/` with `plugin.toml`, code, tests and a README. There are seven kinds: `separators`,
 `classifiers`, `exporters`, `connectors`, `themes`, `commands` and `asr_dictation`.
 
-**Discovery:** Python entry points (`stemsight.separators` and so on), then the plugins that come with StemSight, then
-`~/.stemsight/plugins/`. A second plugin of the same kind and ID is reported and not loaded. Plugins run as normal code, so they load
+**Discovery:** Python entry points (`eardaw.separators` and so on), then the plugins that come with EarDAW, then
+`~/.eardaw/plugins/`. A second plugin of the same kind and ID is reported and not loaded. Plugins run as normal code, so they load
 only from these places and **never from a project folder**.
 
 **Contract tests:** subclass `SeparatorContract` or the class for your kind and set `plugin_cls`.
 [BUILDING_A_PLUGIN.md](BUILDING_A_PLUGIN.md) has a complete example.
 
-This is the whole interface, [`base.py`](../src/stemsight/plugins/base.py), without method bodies. A test keeps the two the same.
+This is the whole interface, [`base.py`](../src/eardaw/plugins/base.py), without method bodies. A test keeps the two the same.
 
 ```python base.py
 API_VERSION = "1"
@@ -479,7 +479,7 @@ class PluginContext:
     device: Device
     cache_dir: Path
     config: Mapping[str, object] = field(default_factory=dict)
-    logger: logging.Logger = field(default_factory=lambda: logging.getLogger("stemsight.plugin"))
+    logger: logging.Logger = field(default_factory=lambda: logging.getLogger("eardaw.plugin"))
     cancelled: Callable[[], bool] = _never
     progress: Callable[[float], None] = _ignore
 
@@ -551,7 +551,7 @@ class ExporterPlugin(Plugin):
     def export(self, project: ProjectReader, dest: Path, ctx: PluginContext) -> Sequence[Path]: ...
 
 @dataclass(frozen=True, slots=True)
-class AgentTool:                                                     # something agents can do through `stemsight mcp`
+class AgentTool:                                                     # something agents can do through `eardaw mcp`
     name: str
     title: str
     description: str
@@ -628,7 +628,7 @@ KINDS: dict[str, type[Plugin]] = {
 ### The project folder
 
 ```
-song.stemsight/
+song.eardaw/
   scene.json        the AudioSceneGraph
   critique.json     the mix faults
   revisions.jsonl   what changed, one line per revision
@@ -637,8 +637,8 @@ song.stemsight/
   midi/*.mid        tracks with notes or hits
 ```
 
-The three JSON Schemas are the contract: [scene](../src/stemsight/schema/scene.schema.json),
-[critique](../src/stemsight/schema/critique.schema.json) and [revision](../src/stemsight/schema/revision.schema.json).
+The three JSON Schemas are the contract: [scene](../src/eardaw/schema/scene.schema.json),
+[critique](../src/eardaw/schema/critique.schema.json) and [revision](../src/eardaw/schema/revision.schema.json).
 [SCHEMA.md](SCHEMA.md) explains every field, also the rules a JSON Schema cannot express: an event does not end before it starts, seconds
 match samples, IDs and track names are unique, paths stay inside the folder, and shares add up to 100% ± 0.001.
 
@@ -652,7 +652,7 @@ a migration.
 
 ### The service
 
-`SceneService` in [`service.py`](../src/stemsight/service.py) is what every front end uses: `analyze`, `listen`, `demo`, `open`, `projects`, `follow`,
+`SceneService` in [`service.py`](../src/eardaw/service.py) is what every front end uses: `analyze`, `listen`, `demo`, `open`, `projects`, `follow`,
 `search`, `packet`, `overview`, `critique`, `sound`, `peaks`, `export`, `reassemble`, `theme`, `downloads`, `agent_tools`, `connected` and `subscribe`. Listeners get plain dictionaries, ready for JSON:
 
 | `type` | Fields |
@@ -677,7 +677,7 @@ wrong usage or when models are missing and nobody is there to ask.
 
 ### The studio
 
-`stemsight ui` starts a small server and opens its page. Both only show what the service gives them.
+`eardaw ui` starts a small server and opens its page. Both only show what the service gives them.
 
 | Address | Gives |
 |---|---|
@@ -693,7 +693,7 @@ wrong usage or when models are missing and nobody is there to ask.
 | `WebSocket /api/live` | The service's messages, and every revision of the project on the screen, whoever writes it |
 
 **Who may ask.** The server listens on 127.0.0.1. It refuses any other `Host` name, so that a website cannot reach it under a name of
-its own, and any WebSocket or `POST` whose `Origin` is not its own page. Every `POST` also needs the header `X-StemSight`. Projects have IDs, never
+its own, and any WebSocket or `POST` whose `Origin` is not its own page. Every `POST` also needs the header `X-EarDAW`. Projects have IDs, never
 paths, and the [folder rules for agents](#what-an-agent-may-not-do) hold here too. The page may load nothing from elsewhere. In a GitHub codespace,
 one more address counts as its own: the forwarded port of that same codespace, where GitHub asks for a login unless its owner makes the port public.
 
@@ -708,7 +708,7 @@ Colors come from the [theme plugin](../plugins/themes/midnight/README.md) when t
 
 ### The view for agents
 
-A project of a few minutes can hold thousands of events, too many for an agent's context. `stemsight show` writes the same facts in a few
+A project of a few minutes can hold thousands of events, too many for an agent's context. `eardaw show` writes the same facts in a few
 lines per bar. Each character of a drum row is a quarter of a beat:
 
 ```text view
@@ -737,7 +737,7 @@ the harmony track are left out wherever a chord symbol stands for them.
 
 ### MCP tools
 
-`stemsight mcp` serves one agent over standard input and output, with the official [`mcp`](https://pypi.org/project/mcp/) package. An agent
+`eardaw mcp` serves one agent over standard input and output, with the official [`mcp`](https://pypi.org/project/mcp/) package. An agent
 that connects gets these tools. A question mark means that the argument can be left out. Without a `project_id`, a tool uses the project
 that changed last.
 
@@ -764,11 +764,11 @@ which tool shows it. The same project and budget always give the same packet. Li
 even if more was asked for.
 
 **Token counts are careful estimates.** Current Claude models have no public tokenizer that works offline, so
-[`tokens.py`](../src/stemsight/views/tokens.py) counts on the high side. A packet should come out smaller than its budget, not larger.
+[`tokens.py`](../src/eardaw/views/tokens.py) counts on the high side. A packet should come out smaller than its budget, not larger.
 
 **Reassembly is checked before anything is saved.** The chosen tracks and those left out, added up, must equal the original sample by sample.
 Otherwise no file appears. Files are never replaced, and inside a project they go only to `renders/`. A file from
-there, or a stem, can be analysed again: its project goes beside the first one, as in `song-bass.stemsight`.
+there, or a stem, can be analysed again: its project goes beside the first one, as in `song-bass.eardaw`.
 
 **A spoken command is waited for**, because an MCP server cannot push a message into a chat. `wait_for_voice_command` answers with
 `command`, `timeout` or `unavailable`, and hands over each command once. The [rules for voice commands](#voice-commands) have been applied
@@ -777,7 +777,7 @@ voice close by, or from a video without music, so agents are told to confirm any
 be used here, `listen_start` and `wait_for_voice_command` say why.
 
 **An agent cannot start a download.** If a model is missing, the tool names it with its size and license, and asks for the owner to run
-`stemsight setup`.
+`eardaw setup`.
 
 ### What an agent may not do
 
@@ -786,7 +786,7 @@ by the service and do not depend on the agent.
 
 | Risk | What holds |
 |---|---|
-| Reading or writing elsewhere | Only folders named with `--allow` or in the settings, or `~/StemSight` if there are none. Paths are checked after following every link, and a refusal does not reveal whether a file exists |
+| Reading or writing elsewhere | Only folders named with `--allow` or in the settings, or `~/EarDAW` if there are none. Paths are checked after following every link, and a refusal does not reveal whether a file exists |
 | Links inside a project | A project whose files point outside of it is refused |
 | Changing what was captured | No tool writes into the captured stems. `overwrite` replaces only a project that was made from the same file, never a recording, and keeps its `renders/`. Clients are told that `analyze_file` can replace something |
 | Listening in secret | The microphone stays off until its owner allows it, and the time limit in the settings is the longest an agent can ask for |
@@ -799,9 +799,9 @@ Marking text as untrusted helps a model to treat it as data. It cannot force a m
 
 [Earshot](https://github.com/Leonxlnx/earshot) by [@Leonxlnx](https://github.com/Leonxlnx) (MIT) lets coding agents judge and make sound
 effects. The [`earshot_bridge`](../plugins/connectors/earshot_bridge/README.md) connector runs the copy that a user installed, as a separate
-process, and reads its JSON output. StemSight contains none of its code and does not present it as its own.
+process, and reads its JSON output. EarDAW contains none of its code and does not present it as its own.
 
-| StemSight | Earshot |
+| EarDAW | Earshot |
 |---|---|
 | `earshot_status()` | `earshot doctor --json` |
 | `earshot_realness(project_id?, track?, start_sec?, end_sec?)` | `earshot realness FILE --json` |
@@ -810,7 +810,7 @@ process, and reads its JSON output. StemSight contains none of its code and does
 - Generated sounds go to `renders/`, never among the captured stems, so the books stay true.
 - Realness scores of separated stems come with a warning, because separation leaves artifacts of its own.
 - The bridge never calls Earshot's `llm` command, which uploads audio to Gemini, and never hands it an API key.
-- The name `earshot` on PyPI belongs to another project. StemSight never installs it, and names the right source instead.
+- The name `earshot` on PyPI belongs to another project. EarDAW never installs it, and names the right source instead.
 - Without Earshot, `earshot_status` says how to get it, the other two are refused, and everything else works.
 
 ## 11. Dependencies and licenses
@@ -820,18 +820,18 @@ built into the package.
 
 | Install | Brings | For |
 |---|---|---|
-| `stemsight` | numpy 2, scipy, librosa, soundfile, soxr, sounddevice, onnxruntime, symusic, pyloudnorm, pydantic, jsonschema, typer, mcp, fastapi, uvicorn, websockets | Everything in `fast` except words. No PyTorch |
-| `stemsight[deep]` | torch, demucs, beat-this | Neural stems and beats. Not on Intel Macs |
-| `stemsight[asr]` | faster-whisper | Words, on any computer. **Also installs PyAV, which contains GPL libraries** |
-| `stemsight[asr-mlx]` | mlx-whisper | Words on Apple Silicon, on the GPU |
-| `stemsight[live]` | sherpa-onnx, sentencepiece | Quick words and the wake phrase in `stemsight listen` |
-| `stemsight[media]` | PyAV | M4A and video on a computer with neither ffmpeg nor macOS. Contains GPL libraries |
+| `eardaw` | numpy 2, scipy, librosa, soundfile, soxr, sounddevice, onnxruntime, symusic, pyloudnorm, pydantic, jsonschema, typer, mcp, fastapi, uvicorn, websockets | Everything in `fast` except words. No PyTorch |
+| `eardaw[deep]` | torch, demucs, beat-this | Neural stems and beats. Not on Intel Macs |
+| `eardaw[asr]` | faster-whisper | Words, on any computer. **Also installs PyAV, which contains GPL libraries** |
+| `eardaw[asr-mlx]` | mlx-whisper | Words on Apple Silicon, on the GPU |
+| `eardaw[live]` | sherpa-onnx, sentencepiece | Quick words and the wake phrase in `eardaw listen` |
+| `eardaw[media]` | PyAV | M4A and video on a computer with neither ffmpeg nor macOS. Contains GPL libraries |
 
 The page contains react (MIT) and the typefaces Archivo and IBM Plex Mono (OFL-1.1).
 
 - **`pedalboard` is GPL-3.0 and `essentia` is AGPL-3.0,** so neither is used. NumPy is enough to put tracks back together, and the chord
   and key analysis is our own.
-- **basic-pitch** needs TensorFlow below 2.15.1 on current Python versions. StemSight ships only its ONNX model and runs that directly.
+- **basic-pitch** needs TensorFlow below 2.15.1 on current Python versions. EarDAW ships only its ONNX model and runs that directly.
 - **HTDemucs weights** have no stated license. They are never bundled, the question before the download says so, and every project
   records it.
 - **PANNs weights** are CC BY 4.0 and are bundled with attribution. The MIT or Apache-2.0 rule covers speech plugins only.
@@ -842,7 +842,7 @@ The page contains react (MIT) and the typefaces Archivo and IBM Plex Mono (OFL-1
 ## 12. Safety
 
 - Nothing can turn on the microphone until its owner has allowed that once, by answering a question in a terminal or by editing
-  `~/.config/stemsight/config.toml`. The service checks this, so no front end can get around it, and `--yes` does not count as an answer.
+  `~/.config/eardaw/config.toml`. The service checks this, so no front end can get around it, and `--yes` does not count as an answer.
   Recordings end after 30 minutes unless that file says otherwise, and stay on the computer.
 - Agents read and write only in folders the owner has allowed. [Section 10](#what-an-agent-may-not-do) has every rule for them.
 - The studio listens on 127.0.0.1 only, and answers only its own page. [Section 9](#the-studio) has the rules.
@@ -940,7 +940,7 @@ drums, sound effects, effect measurements, transcription, prosody, critique, and
 
 ### Phase 2: Live (built)
 
-Microphone, ring buffer and disk spool, both passes, reconciliation and revisions, dictation, voice commands, `stemsight listen`, and a
+Microphone, ring buffer and disk spool, both passes, reconciliation and revisions, dictation, voice commands, `eardaw listen`, and a
 simulated sound device that runs all of it in the tests. [How it works](#listening-live).
 
 ### Phase 3: Agents (built)
@@ -950,7 +950,7 @@ and the Earshot bridge.
 
 ### Phase 4: Studio (built)
 
-[The studio](#the-studio) with its timeline, the agent's view, meters, search and hold-`D`, four more exporters, `stemsight demo`, and a package
+[The studio](#the-studio) with its timeline, the agent's view, meters, search and hold-`D`, four more exporters, `eardaw demo`, and a package
 that needs neither Node nor a download to show all of it.
 
 What comes next is in [ROADMAP.md](../ROADMAP.md).

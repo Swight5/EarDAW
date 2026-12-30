@@ -22,9 +22,9 @@ function Empty() {
     <section className="empty">
       <h2>No recording yet</h2>
       <p>Press L to record, or make a song to look around in. It appears here by itself.</p>
-      <code>stemsight demo</code>
+      <code>eardaw demo</code>
       <p>Your own files work the same way:</p>
-      <code>stemsight analyze song.wav</code>
+      <code>eardaw analyze song.wav</code>
     </section>
   );
   return <section className="empty" aria-busy="true"><p role="status">Opening the project</p></section>;
@@ -38,7 +38,7 @@ export function App() {
     <div className="studio" data-commanding={held} data-ready={ready}>
       <Transport />
       <main>{ready ? <><Timeline /><AgentView /><Ribbon /><Telemetry /></> : <Empty />}</main>
-      {started && !connected && <p className="lost" role="status">The connection to StemSight is lost. Trying again. If you ended it, run stemsight ui.</p>}
+      {started && !connected && <p className="lost" role="status">The connection to EarDAW is lost. Trying again. If you ended it, run eardaw ui.</p>}
       <ul className="toasts" role="log" aria-label="Messages">
         {toasts.map((t) => <li key={t.id} data-kind={t.kind}>{t.kind === "problem" && <Icon name="warn" />}{t.text}<button aria-label="Dismiss" onClick={() => dismiss(t.id)}><Icon name="close" /></button></li>)}
       </ul>

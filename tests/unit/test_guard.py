@@ -2,7 +2,7 @@
 
 import pytest
 
-from stemsight.studio.guard import Guard
+from eardaw.studio.guard import Guard
 
 HERE = {"CODESPACES": "true", "CODESPACE_NAME": "fuzzy-bear-x7r2", "GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN": "app.github.dev"}
 OURS = "fuzzy-bear-x7r2-8420.app.github.dev"

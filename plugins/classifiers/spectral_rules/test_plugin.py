@@ -1,4 +1,4 @@
-from stemsight.plugins.testing import ClassifierContract, load_plugin
+from eardaw.plugins.testing import ClassifierContract, load_plugin
 
 
 class TestPlugin(ClassifierContract):
@@ -22,7 +22,7 @@ from tests.synth import audio as synth  # noqa: E402
     ],
 )
 def test_names_basic_sound_shapes(tmp_path, sound, label):
-    from stemsight.plugins import AudioBuffer, PluginContext
+    from eardaw.plugins import AudioBuffer, PluginContext
 
     x = AudioBuffer(sound[None].astype(np.float32), 44100)
     spans = TestPlugin.plugin_cls().classify(x, PluginContext("cpu", tmp_path))

@@ -3,11 +3,11 @@
 Turns speech and singing into words with OpenAI's Whisper, on the CPU or an NVIDIA GPU. Nothing leaves your computer.
 
 ```bash
-pip install 'stemsight[asr]'
-stemsight analyze talk.wav
+pip install 'eardaw[asr]'
+eardaw analyze talk.wav
 ```
 
-**Needs** a model, which StemSight downloads after asking: Whisper base (148 MB) for `--quality fast`, or Whisper large-v3-turbo
+**Needs** a model, which EarDAW downloads after asking: Whisper base (148 MB) for `--quality fast`, or Whisper large-v3-turbo
 (1.6 GB) for `deep`. To choose another way round, add `--set asr_model=whisper-large-v3-turbo-ct2` or `whisper-base-ct2`.
 
 **License.** Code and models are MIT. This package also installs PyAV, whose downloads contain GPL parts of FFmpeg. That matters if you
@@ -26,5 +26,5 @@ On a Mac, the GPU cannot help this plugin. Use `mlx_whisper` there for the large
 **What to expect**
 
 - Lyrics are harder than speech, and more often wrong.
-- Whisper can invent words in silence. StemSight drops every word that has no voice behind it and says so in the diagnostics.
+- Whisper can invent words in silence. EarDAW drops every word that has no voice behind it and says so in the diagnostics.
 - Word times are corrected against the sound itself, because Whisper starts words up to half a second early.

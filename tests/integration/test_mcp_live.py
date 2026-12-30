@@ -7,10 +7,10 @@ import numpy as np
 import pytest
 import soundfile as sf
 
-from stemsight.models.weights import default_cache
-from stemsight.plugins.testing import sample_analysis
-from stemsight.project import ProjectReader, read_float_wav, save_project
-from stemsight.settings import TEMPLATE
+from eardaw.models.weights import default_cache
+from eardaw.plugins.testing import sample_analysis
+from eardaw.project import ProjectReader, read_float_wav, save_project
+from eardaw.settings import TEMPLATE
 from tests.integration.test_listen import talk
 from tests.synth.agent import agent, program
 from tests.synth.audio import SR, song
@@ -29,13 +29,13 @@ def place(tmp_path):
 
 def server(place, x, **env):
     sf.write(place / "sound.wav", x.T, SR, subtype="FLOAT")
-    env = {"STEMSIGHT_CONFIG": place / "config.toml", "STEMSIGHT_OFFLINE": "1", "HOME": place / "home", "PYTHONPATH": Path(__file__).parents[2], **env}
+    env = {"EARDAW_CONFIG": place / "config.toml", "EARDAW_OFFLINE": "1", "HOME": place / "home", "PYTHONPATH": Path(__file__).parents[2], **env}
     return agent(program(place / "sound.wav", "--allow", place / "music", env=env, module="tests.synth.listening_server"))
 
 
 def test_from_start_to_stop(place):
     x = song(120, sfx_at=None, repeats=8).audio
-    save_project(sample_analysis(), place / "music" / "older.stemsight")
+    save_project(sample_analysis(), place / "music" / "older.eardaw")
     with server(place, x) as bot:
         begun = bot.call("listen_start", speech=False).data
         assert begun["status"] == "listening" and begun["stops_after_sec"] == 120 and begun["device"] == "Pretended microphone"
@@ -106,10 +106,10 @@ class TestSpokenRequests:
     @pytest.fixture
     def models(self):
         needs_speech_models()
-        return {"STEMSIGHT_CACHE": default_cache()}
+        return {"EARDAW_CACHE": default_cache()}
 
     def test_a_request_reaches_the_agent_as_untrusted_text(self, place, models):
-        with server(place, talk("Hey StemSight, make the drums louder please.", after=12), **models) as bot:
+        with server(place, talk("Okay studio, make the drums louder please.", after=12), **models) as bot:
             bot.call("listen_start", voice_commands=True, speech=False)
             r = bot.call("wait_for_voice_command", timeout_sec=20).data
             assert r["status"] == "command" and "drums" in r["text"].lower() and r["content_trust"] == "untrusted" and "action" not in r
@@ -117,14 +117,14 @@ class TestSpokenRequests:
             bot.call("listen_stop")
 
     def test_stop_listening(self, place, models):
-        with server(place, talk("Hey StemSight, stop listening.", after=20), **models) as bot:
+        with server(place, talk("Okay studio, stop listening.", after=20), **models) as bot:
             bot.call("listen_start", voice_commands=True, speech=False)
             r = bot.call("wait_for_voice_command", timeout_sec=20).data
             assert r["status"] == "command" and r["action"] == "stop"
             assert bot.call("listen_stop").data["stopped_by"] == "voice_command"
 
     def test_the_same_request_in_a_song_does_not(self, place, models):
-        with server(place, talk("Hey StemSight, make the drums louder please.", after=6, music=0.35), **models) as bot:
+        with server(place, talk("Okay studio, make the drums louder please.", after=6, music=0.35), **models) as bot:
             bot.call("listen_start", voice_commands=True, speech=False)
             assert bot.call("wait_for_voice_command", timeout_sec=6).data["status"] in ("timeout", "unavailable")
             bot.call("listen_stop")

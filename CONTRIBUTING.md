@@ -4,15 +4,15 @@ Thank you for being here. You don't need to know audio, and you don't need to as
 
 ## Your first pull request
 
-1. Pick an issue labelled [`good first issue`](https://github.com/GITHUB_USERNAME/stemsight/labels/good%20first%20issue) and write "I'll take this" below it. No issue fits?
+1. Pick an issue labelled [`good first issue`](https://github.com/Swight5/EarDAW/labels/good%20first%20issue) and write "I'll take this" below it. No issue fits?
    Open one, or just send the change if it is small.
-2. Get the code. The quickest way is a [codespace](https://codespaces.new/GITHUB_USERNAME/stemsight): it runs in your browser with everything installed. On your own
+2. Get the code. The quickest way is a [codespace](https://codespaces.new/Swight5/EarDAW): it runs in your browser with everything installed. On your own
    computer, you need [uv](https://docs.astral.sh/uv/):
 
    ```bash
-   git clone https://github.com/YOUR_NAME/stemsight && cd stemsight
+   git clone https://github.com/YOUR_NAME/EarDAW && cd EarDAW
    uv sync
-   uv run stemsight demo
+   uv run eardaw demo
    ```
 
    On Linux, also run `sudo apt-get install libportaudio2`.
@@ -35,8 +35,8 @@ If an issue has had no news for a week, somebody else may take it. That is no ju
 - **Tests use sound with known answers.** `tests/synth/` makes songs, drums, voices and effects whose content is known to the sample. Please don't
   add recordings to the repository, not even your own.
 - **Skipped tests are fine.** Some need a downloaded model or an optional package. Everything that isn't skipped must pass.
-- **The studio needs Node 24.** In `ui/`, run `npm ci --ignore-scripts`, then `npm run dev` next to a running `uv run stemsight ui`. When you are done, run
-  `npm run build` and commit what it writes to `src/stemsight/studio/static`.
+- **The studio needs Node 24.** In `ui/`, run `npm ci --ignore-scripts`, then `npm run dev` next to a running `uv run eardaw ui`. When you are done, run
+  `npm run build` and commit what it writes to `src/eardaw/studio/static`.
 - **AI agents are welcome.** [CLAUDE.md](CLAUDE.md) and `.cursorrules` tell them the rules. Read what your agent wrote before you send it, because you are the
   one who answers questions about it.
 
@@ -48,7 +48,7 @@ If an issue has had no news for a week, somebody else may take it. That is no ju
 
 ## Everybody counts
 
-Code, docs, tests, ideas, bug reports, and trying StemSight on a computer that nobody has tried yet: all of it gets you onto the list in the
+Code, docs, tests, ideas, bug reports, and trying EarDAW on a computer that nobody has tried yet: all of it gets you onto the list in the
 [README](README.md#contributors). A maintainer adds you with your first merged pull request or useful report. If we forget, please say so.
 
 Be kind, assume the other person means well, and criticize the change, not the person. Maintainers remove what is hostile.

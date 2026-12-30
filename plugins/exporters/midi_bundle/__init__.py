@@ -1,8 +1,8 @@
 """Exports notes, drum hits and chord names as MIDI. The tempo map follows the detected beats."""
 
-from stemsight.dsp.grid import grid_of
-from stemsight.plugins import ExporterPlugin, PluginError
-from stemsight.project.midi import write_midi
+from eardaw.dsp.grid import grid_of
+from eardaw.plugins import ExporterPlugin, PluginError
+from eardaw.project.midi import write_midi
 
 
 class MidiBundle(ExporterPlugin):

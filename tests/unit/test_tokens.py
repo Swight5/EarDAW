@@ -8,9 +8,9 @@ from pathlib import Path
 
 import pytest
 
-from stemsight.plugins.testing import sample_analysis
-from stemsight.views import compact, track_table
-from stemsight.views.tokens import cost, estimate
+from eardaw.plugins.testing import sample_analysis
+from eardaw.views import compact, track_table
+from eardaw.views.tokens import cost, estimate
 
 SCENE = sample_analysis().scene
 ENGLISH = {

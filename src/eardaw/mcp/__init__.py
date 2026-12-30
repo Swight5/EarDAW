@@ -1,0 +1,1 @@
+"""EarDAW for agents: `eardaw mcp` speaks the Model Context Protocol over standard input and output."""

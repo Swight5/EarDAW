@@ -1,8 +1,8 @@
 import numpy as np
 import pytest
 
-from stemsight.dsp.notes import Note
-from stemsight.separation.lanes import find_melody, split_melody
+from eardaw.dsp.notes import Note
+from eardaw.separation.lanes import find_melody, split_melody
 from tests.synth.audio import chord_progression, note_sequence, stereo
 
 CHORDS = {"Em": (52, 55, 59, 64), "G": (55, 59, 62, 67), "D": (50, 54, 57, 62), "A": (52, 57, 61, 64)}

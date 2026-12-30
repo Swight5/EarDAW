@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from stemsight.dsp.prosody import emphasis, measure_prosody, voice_mode
+from eardaw.dsp.prosody import emphasis, measure_prosody, voice_mode
 from tests.synth.voice import glide, sung, syllables
 
 SR = 44100

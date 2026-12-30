@@ -6,11 +6,11 @@ import numpy as np
 import pytest
 import soundfile as sf
 
-from stemsight.audit.critique import Limits
-from stemsight.engine.offline import Options
-from stemsight.ingest.files import AudioFileError
-from stemsight.models.weights import MANIFEST
-from stemsight.plugins import (
+from eardaw.audit.critique import Limits
+from eardaw.engine.offline import Options
+from eardaw.ingest.files import AudioFileError
+from eardaw.models.weights import MANIFEST
+from eardaw.plugins import (
     Availability,
     ConnectorPlugin,
     ContractViolation,
@@ -19,10 +19,10 @@ from stemsight.plugins import (
     PluginUnavailable,
     SeparatorPlugin,
 )
-from stemsight.plugins.registry import PluginEntry, PluginNotFound, discover
-from stemsight.plugins.testing import sample_analysis
-from stemsight.project import BundleError, is_project, save_project
-from stemsight.service import SceneService
+from eardaw.plugins.registry import PluginEntry, PluginNotFound, discover
+from eardaw.plugins.testing import sample_analysis
+from eardaw.project import BundleError, is_project, save_project
+from eardaw.service import SceneService
 from tests.synth.audio import SR, song
 
 FAST = Options(speech=False)
@@ -61,12 +61,12 @@ def add(service, kind, cls):
 def run(recording, tmp_path_factory):
     service, messages = SceneService(discover(entry_points=False, user_dir=None)), []
     service.subscribe(messages.append)
-    return service, messages, service.analyze(recording, tmp_path_factory.mktemp("out") / "song.stemsight", FAST)
+    return service, messages, service.analyze(recording, tmp_path_factory.mktemp("out") / "song.eardaw", FAST)
 
 
 @pytest.fixture(scope="module")
 def sample(tmp_path_factory):
-    return save_project(sample_analysis(), tmp_path_factory.mktemp("s") / "sample.stemsight")
+    return save_project(sample_analysis(), tmp_path_factory.mktemp("s") / "sample.eardaw")
 
 
 class TestAnalyze:
@@ -88,7 +88,7 @@ class TestAnalyze:
 
     def test_the_default_place_is_the_current_folder(self, recording, service, tmp_path, monkeypatch):
         monkeypatch.chdir(tmp_path)
-        assert service.target_for(recording) == tmp_path / "My Song (demo).stemsight"
+        assert service.target_for(recording) == tmp_path / "My Song (demo).eardaw"
 
     def test_an_occupied_target_is_refused_before_any_work(self, recording, run, service):
         heard = []
@@ -101,15 +101,15 @@ class TestAnalyze:
         heard = []
         service.subscribe(heard.append)
         with pytest.raises(AudioFileError):
-            service.analyze(tmp_path / "missing.wav", tmp_path / "x.stemsight", FAST)
+            service.analyze(tmp_path / "missing.wav", tmp_path / "x.eardaw", FAST)
         assert [m["type"] for m in heard] == ["analysis_started", "analysis_failed"] and "missing.wav" in heard[-1]["error"]
-        assert not (tmp_path / "x.stemsight").exists()
+        assert not (tmp_path / "x.eardaw").exists()
 
     def test_repairs_to_a_damaged_file_are_on_record(self, service, tmp_path):
         x = 0.1 * np.sin(np.arange(SR) / 20).astype(np.float32)
         x[100] = np.nan
         sf.write(tmp_path / "nan.wav", x, SR, subtype="FLOAT")
-        project = service.analyze(tmp_path / "nan.wav", tmp_path / "nan.stemsight", FAST)
+        project = service.analyze(tmp_path / "nan.wav", tmp_path / "nan.eardaw", FAST)
         assert "1 non-finite" in next(d.message for d in project.scene.diagnostics if d.code == "AUDIO_REPAIRED")
 
 
@@ -222,7 +222,7 @@ class TestDownloads:
 
     def test_what_is_missing_is_listed_with_its_license(self, tmp_path, monkeypatch):
         pytest.importorskip("demucs")
-        monkeypatch.setenv("STEMSIGHT_OFFLINE", "0")
+        monkeypatch.setenv("EARDAW_OFFLINE", "0")
         service = SceneService(discover(entry_points=False, user_dir=None), tmp_path)
         names = {w.name for w in service.downloads(Options(quality="deep", speech=False))}
         assert names == {"htdemucs.safetensors", "beat_this-final0.ckpt"}
@@ -236,7 +236,7 @@ class TestDownloads:
 
     def test_speech_adds_one_whisper_model(self, tmp_path, monkeypatch):
         pytest.importorskip("faster_whisper")
-        monkeypatch.setenv("STEMSIGHT_OFFLINE", "0")
+        monkeypatch.setenv("EARDAW_OFFLINE", "0")
         service = SceneService(discover(entry_points=False, user_dir=None), tmp_path)
         assert {w.name.split("/")[0] for w in service.downloads(Options())} == {"whisper-base-ct2"}
 

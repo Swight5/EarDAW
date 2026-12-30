@@ -1,9 +1,9 @@
 import numpy as np
 import pytest
 
-from stemsight.dsp.harmony import chord_symbol, find_chords, find_key
-from stemsight.dsp.rhythm import BeatTrack, build_grid
-from stemsight.schema import PITCH_CLASSES
+from eardaw.dsp.harmony import chord_symbol, find_chords, find_key
+from eardaw.dsp.rhythm import BeatTrack, build_grid
+from eardaw.schema import PITCH_CLASSES
 from tests.synth.audio import SR, chord_progression, drum_loop, note_sequence, place, song, tone
 
 ROOT = 60

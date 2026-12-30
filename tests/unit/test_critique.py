@@ -3,10 +3,10 @@
 import numpy as np
 import pytest
 
-from stemsight.audit.critique import CHECKS, Limits, critique, narrow
-from stemsight.dsp.drums import DrumHit
-from stemsight.engine.events import Clock, drum_event
-from stemsight.schema import Beat, SpeechEvent, Track, event_id, validate_critique
+from eardaw.audit.critique import CHECKS, Limits, critique, narrow
+from eardaw.dsp.drums import DrumHit
+from eardaw.engine.events import Clock, drum_event
+from eardaw.schema import Beat, SpeechEvent, Track, event_id, validate_critique
 from tests.synth.audio import DRUMS, SR, place, song, stereo, tone
 from tests.unit.factories import minimal_scene
 

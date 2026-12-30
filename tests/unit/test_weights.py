@@ -5,8 +5,8 @@ import threading
 
 import pytest
 
-from stemsight.models import weights
-from stemsight.models.weights import MANIFEST, Weight, WeightError, fetch, fetch_folder, folder_is_cached
+from eardaw.models import weights
+from eardaw.models.weights import MANIFEST, Weight, WeightError, fetch, fetch_folder, folder_is_cached
 
 DATA = bytes(range(256)) * 4000  # 1 MB
 
@@ -14,7 +14,7 @@ DATA = bytes(range(256)) * 4000  # 1 MB
 @pytest.fixture(autouse=True)
 def online(monkeypatch):
     """These tests download from a server on this computer."""
-    monkeypatch.delenv("STEMSIGHT_OFFLINE", raising=False)
+    monkeypatch.delenv("EARDAW_OFFLINE", raising=False)
 
 
 @pytest.fixture
@@ -99,7 +99,7 @@ def test_persistent_failure_says_what_and_where(tmp_path, server):
 
 
 def test_offline_mode_never_touches_the_network(tmp_path, server, monkeypatch):
-    monkeypatch.setenv("STEMSIGHT_OFFLINE", "1")
+    monkeypatch.setenv("EARDAW_OFFLINE", "1")
     with pytest.raises(WeightError, match="offline"):
         fetch(weight(server["url"]), tmp_path)
     assert server["requests"] == []

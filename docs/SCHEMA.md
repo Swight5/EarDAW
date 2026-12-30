@@ -1,27 +1,27 @@
 # The project format
 
-`stemsight analyze` writes a folder that ends in `.stemsight`. Everything in it is a common format: JSON, WAV and MIDI.
+`eardaw analyze` writes a folder that ends in `.eardaw`. Everything in it is a common format: JSON, WAV and MIDI.
 
 ```
-song.stemsight/
+song.eardaw/
   scene.json        everything that was heard; described below
-  critique.json     mixing problems; written by `stemsight critique`
+  critique.json     mixing problems; written by `eardaw critique`
   revisions.jsonl   one line per revision: what changed and why
   original.wav      the recording as analyzed, 32-bit float
   stems/*.wav       one file per track, the residual included, 32-bit float
   midi/*.mid        one file per track that has notes or drum hits
 ```
 
-The JSON Schemas are the contract: [scene](../src/stemsight/schema/scene.schema.json),
-[critique](../src/stemsight/schema/critique.schema.json) and [revision](../src/stemsight/schema/revision.schema.json). This page
+The JSON Schemas are the contract: [scene](../src/eardaw/schema/scene.schema.json),
+[critique](../src/eardaw/schema/critique.schema.json) and [revision](../src/eardaw/schema/revision.schema.json). This page
 explains what the fields mean.
 
 ## Reading a project
 
 ```python example.py
-from stemsight.project import ProjectReader
+from eardaw.project import ProjectReader
 
-project = ProjectReader("song.stemsight")
+project = ProjectReader("song.eardaw")
 scene = project.scene
 
 print(scene.meta.bpm, scene.meta.key.tonic, scene.meta.key.mode)
@@ -43,7 +43,7 @@ print(leftover.shape, project.verify())
 ```
 
 `verify()` rebuilds the recording from the saved stems and returns a list of problems, which is empty here. `bpm`, `key` and
-`position` can be `None`, so real code should check. Without Python, `stemsight show song.stemsight --json` prints the same data.
+`position` can be `None`, so real code should check. Without Python, `eardaw show song.eardaw --json` prints the same data.
 
 ## Conventions
 
@@ -203,7 +203,7 @@ concerns one place.
 | Code | Meaning |
 |---|---|
 | `AUDIO_REPAIRED` | The file held broken samples, which were replaced with silence |
-| `DEMO` | This is the project of `stemsight demo`. Its events are what was played, not what was found by listening |
+| `DEMO` | This is the project of `eardaw demo`. Its events are what was played, not what was found by listening |
 | `SEPARATOR_UNAVAILABLE`, `SEPARATOR_OOM`, `SEPARATOR_FAILED`, `SEPARATOR_CONTRACT` | A separator could not run, ran out of memory, crashed, or returned unusable stems. The next one was tried |
 | `NO_SEPARATION` | No separator worked, so the whole recording is in the residual |
 | `SILENT_STEM` | A stem was almost silent and stays in the residual |
@@ -236,7 +236,7 @@ unique, all paths stay inside the project, the energy shares add up to 100 withi
 
 ## critique.json
 
-`stemsight critique` writes a report tied to one revision: `schema_version`, `project_id`, `revision_id`, `findings` and `skipped_checks`.
+`eardaw critique` writes a report tied to one revision: `schema_version`, `project_id`, `revision_id`, `findings` and `skipped_checks`.
 
 | Field of a finding | Meaning |
 |---|---|
@@ -266,16 +266,16 @@ A file analysis has a single line, which adds each track and then locks the proj
 all lines from the first to the last gives exactly the events in `scene.json`:
 
 ```python
-from stemsight.project import ProjectReader
-from stemsight.project.revisions import replay
+from eardaw.project import ProjectReader
+from eardaw.project.revisions import replay
 
-project = ProjectReader("recording.stemsight")
+project = ProjectReader("recording.eardaw")
 events = replay(project.revisions())
 ```
 
 ## Projects that are still growing
 
-`stemsight listen` writes a project that can be opened at any moment while it records. Until `refinement_status` is `locked`:
+`eardaw listen` writes a project that can be opened at any moment while it records. Until `refinement_status` is `locked`:
 
 - `locked_until_sample` tells how much is final. Up to there, the stems are complete and the events do not change any more.
 - After that point no stem has any sound yet. All of it counts as residual, so the tracks add up to the original at every moment.
@@ -295,4 +295,4 @@ computer and never holds words that were spoken. Each line has `time`, `level`, 
 | `session_failed` | The kind of error |
 
 If a recording is cut off, by a crash for instance, its sound up to that moment is in `original.wav`, and
-`stemsight analyze recording.stemsight/original.wav` analyzes it from the beginning.
+`eardaw analyze recording.eardaw/original.wav` analyzes it from the beginning.

@@ -3,7 +3,7 @@
 Writes everything that a DAW needs to rebuild the recording: every stem as 32-bit float WAV, every part as MIDI, and a manifest.
 
 ```bash
-stemsight export song.stemsight --format stems_midi -o song-stems
+eardaw export song.eardaw --format stems_midi -o song-stems
 ```
 
 ```text

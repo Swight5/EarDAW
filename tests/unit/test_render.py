@@ -3,12 +3,12 @@
 import numpy as np
 import pytest
 
-from stemsight import render
-from stemsight.audit.residual import TOLERANCE
-from stemsight.folders import Folders, NotAllowed
-from stemsight.plugins.testing import sample_analysis
-from stemsight.project import BundleError, read_float_wav, save_project, write_float_wav
-from stemsight.service import SceneService
+from eardaw import render
+from eardaw.audit.residual import TOLERANCE
+from eardaw.folders import Folders, NotAllowed
+from eardaw.plugins.testing import sample_analysis
+from eardaw.project import BundleError, read_float_wav, save_project, write_float_wav
+from eardaw.service import SceneService
 
 
 def tolerance(x):
@@ -22,7 +22,7 @@ def analysis():
 
 @pytest.fixture
 def home(tmp_path, analysis):
-    save_project(analysis, tmp_path / "song.stemsight")
+    save_project(analysis, tmp_path / "song.eardaw")
     return tmp_path.resolve()
 
 
@@ -135,7 +135,7 @@ class TestWhereItGoes:
             service.reassemble(project, output="a.wav")
         assert (home / "a.wav").read_bytes() == b"mine"
 
-    @pytest.mark.parametrize("output", ["../a.wav", "/tmp/a.wav", "song.stemsight/stems/bass.wav", "song.stemsight/original.wav"])
+    @pytest.mark.parametrize("output", ["../a.wav", "/tmp/a.wav", "song.eardaw/stems/bass.wav", "song.eardaw/original.wav"])
     def test_never_outside_and_never_over_what_was_captured(self, service, project, output):
         with pytest.raises(NotAllowed):
             service.reassemble(project, output=output)
@@ -143,4 +143,4 @@ class TestWhereItGoes:
     def test_a_person_may_write_anywhere(self, home, tmp_path_factory):
         out = tmp_path_factory.mktemp("elsewhere") / "a.wav"
         service = SceneService()
-        assert service.reassemble(service.open(home / "song.stemsight"), output=out).path == out
+        assert service.reassemble(service.open(home / "song.eardaw"), output=out).path == out

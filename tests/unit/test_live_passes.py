@@ -3,14 +3,14 @@
 import numpy as np
 import pytest
 
-from stemsight.dsp.grid import BeatGrid  # noqa: F401  (loads the package before the timings below)
-from stemsight.engine.offline import Options
-from stemsight.live.draft import Drafter
-from stemsight.live.refine import FAR_SEC, HOP_SEC, WINDOW_SEC, Planner, Refiner
-from stemsight.models import tagger
-from stemsight.plugins import AudioBuffer, SeparatorPlugin
-from stemsight.plugins.registry import Registry, discover
-from stemsight.schema import ChordEvent, DrumEvent, SfxEvent
+from eardaw.dsp.grid import BeatGrid  # noqa: F401  (loads the package before the timings below)
+from eardaw.engine.offline import Options
+from eardaw.live.draft import Drafter
+from eardaw.live.refine import FAR_SEC, HOP_SEC, WINDOW_SEC, Planner, Refiner
+from eardaw.models import tagger
+from eardaw.plugins import AudioBuffer, SeparatorPlugin
+from eardaw.plugins.registry import Registry, discover
+from eardaw.schema import ChordEvent, DrumEvent, SfxEvent
 from tests.synth.audio import DRUMS, SR, noise_burst, place, song, stereo
 
 RATE = 1000
@@ -101,7 +101,7 @@ class TestRefiner:
                 raise RuntimeError("boom")
 
         r = Refiner(Options(quality="fast", speech=False), Registry({}, []))
-        monkeypatch.setattr("stemsight.live.refine.Analyzer.explore", lambda self: 1 / 0)
+        monkeypatch.setattr("eardaw.live.refine.Analyzer.explore", lambda self: 1 / 0)
         x = s.audio[:, : 4 * SR].astype(np.float32)
         w = r(x, SR, 0, (0, 4 * SR), True)
         assert w.lanes == {} and w.audit.null_test.passed and w.audit.residual_pct == pytest.approx(100)
@@ -158,7 +158,7 @@ class TestDrafts:
         rain = tagger.LABELS.index("Rain")
         scores = np.zeros((1, len(tagger.LABELS)))
         scores[0, rain] = 0.6
-        monkeypatch.setattr("stemsight.live.draft.tagger.scores", lambda *a, **k: (np.zeros(1), scores))
+        monkeypatch.setattr("eardaw.live.draft.tagger.scores", lambda *a, **k: (np.zeros(1), scores))
         x = (0.05 * np.random.default_rng(0).standard_normal((1, 6 * SR))).astype(np.float32)
         ((_, e),) = self.drafts(x, 6)[0]
         assert isinstance(e, SfxEvent) and e.tags[0].label == "Rain" and e.end_sec == pytest.approx(6) and e.start_sec < 0.1

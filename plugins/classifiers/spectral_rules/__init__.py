@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from stemsight.plugins import ClassifierPlugin, TagSpan
+from eardaw.plugins import ClassifierPlugin, TagSpan
 
 
 class SpectralRules(ClassifierPlugin):

@@ -1,11 +1,11 @@
-"""Streams what StemSight is doing as JSON lines, so any program can follow along."""
+"""Streams what EarDAW is doing as JSON lines, so any program can follow along."""
 
 import json
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
-from stemsight.plugins import ConnectorPlugin
+from eardaw.plugins import ConnectorPlugin
 
 
 class JsonlStream(ConnectorPlugin):

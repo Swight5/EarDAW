@@ -4,9 +4,9 @@ from importlib.util import find_spec
 
 import numpy as np
 
-from stemsight.models.weights import WeightError, fetch_folder, folder_files, folder_is_cached, is_offline
-from stemsight.plugins import Availability, PluginUnavailable, TranscriberPlugin, TranscriptSegment, WordSpan
-from stemsight.plugins.asr import RATE, RawSegment, estimated_words, transcribe_regions
+from eardaw.models.weights import WeightError, fetch_folder, folder_files, folder_is_cached, is_offline
+from eardaw.plugins import Availability, PluginUnavailable, TranscriberPlugin, TranscriptSegment, WordSpan
+from eardaw.plugins.asr import RATE, RawSegment, estimated_words, transcribe_regions
 
 MODEL = "moonshine-tiny-en"
 SURE = 0.5  # the model gives no confidence of its own
@@ -27,7 +27,7 @@ class Moonshine(TranscriberPlugin):
     @classmethod
     def availability(cls, ctx):
         if find_spec("sherpa_onnx") is None:
-            return Availability(False, "sherpa-onnx is not installed; run: pip install 'stemsight[live]'")
+            return Availability(False, "sherpa-onnx is not installed; run: pip install 'eardaw[live]'")
         if is_offline() and not folder_is_cached(MODEL, ctx.cache_dir):
             return Availability(False, f"{MODEL} is not downloaded and offline mode is on")
         return Availability(True)

@@ -1,6 +1,6 @@
 # Measurements
 
-How accurate and how fast StemSight is, and what nobody has measured yet. Every table comes from one command:
+How accurate and how fast EarDAW is, and what nobody has measured yet. Every table comes from one command:
 
 ```bash
 uv run python tools/measure.py beats drums rooms songs planted demo speech passes live real
@@ -71,7 +71,7 @@ One sound that no instrument makes, mixed into such a song at 6.8 s. The questio
 | deep | boom | unclassified, in `sfx_foley` | 24 ms | 0 | -0.86% | 99.8% |
 | deep | crackle | unclassified, in `sfx_foley` | 0 ms | 0 | -0.76% | 99.3% |
 
-- All of them were reported. None got a wrong name: they are noises made by a computer, and StemSight says that it does not know them.
+- All of them were reported. None got a wrong name: they are noises made by a computer, and EarDAW says that it does not know them.
 - The other unexplained sounds in `fast` are the beginnings of bass notes that were found late. They are reported because no note covers
   them, which is what the accounting is for.
 - `fast` always has a residual of 0%, since its filters give every sound to some stem. There, only the comparison of tracks and events
@@ -80,7 +80,7 @@ One sound that no instrument makes, mixed into such a song at 6.8 s. The questio
 
 ### The demo, heard from its mix alone
 
-The project of `stemsight demo` holds what the program played, so it is right by definition. This is what an analysis finds in the same song,
+The project of `eardaw demo` holds what the program played, so it is right by definition. This is what an analysis finds in the same song,
 `demo.wav`, without knowing the answers. It has more going on at once than the songs above, and that shows.
 
 | Mode | BPM (104) | Chords right | Kick F1 | Snare F1 | Hi-hat F1 | Bass notes F1 | Words wrong | Effects reported | Mix faults |
@@ -179,12 +179,16 @@ limit with `--minutes`. Saving the half-hour project held up other threads for 8
 
 ### Wake phrase
 
-"Hey StemSight" and a request, spoken by five macOS voices, and other sentences by the same voices.
+"Okay studio" and a request, spoken by five macOS voices, and other sentences by the same voices.
 
-It was found 15 times out of 15, with no false alarm in 25 other sentences. A more sensitive detector gave 2 false alarms in the same 25
-sentences, and extra spellings of the phrase gave 6, so neither is used.
+| Phrase | Found | False alarms in 22 other sentences, 5 voices each |
+|---|---|---|
+| **okay studio** | 15 of 15 | 0 of 110 |
+| hey studio | 15 of 15 | 3 of 110, all of them "hey, study hours are over" |
+| hey EarDAW | 0 of 30 | 0 of 70, with 14 sentences |
 
-It never fired in 30 s of noise. Real people, accents and rooms have not been tested.
+"Hey EarDAW" was tried in two spellings of what the voices say. The detector takes it for "hey, your door", which people really say, so the name of the
+program is not the phrase. "Okay studio" also never fired in 20 s of noise. Real people, accents and rooms have not been tested.
 
 ## 3. Real songs
 
@@ -204,7 +208,7 @@ whether the result is plausible. Each run goes from the file to the saved and ve
 unexplained, with its place, level and length.
 
 - **Both modes found nearly the same tempo, except on `choice`.** There they differ by a factor of two, 136 and 68 BPM. Both fit the
-  music, and StemSight does not say that the other one is possible.
+  music, and EarDAW does not say that the other one is possible.
 - **`fast` reports more drum hits than `deep`,** 1265 against 669 in one song. The likely reason is that its filters send every sharp
   attack to the drums, also those of plucked strings.
 - **The true peak findings** mean that the file rises above −1 dBTP between its samples. Lossy copies like these often peak higher than
@@ -212,7 +216,7 @@ unexplained, with its place, level and length.
 - **Real music finds bugs that clean synthetic sound does not.** These songs exposed a crash in the drum rules, and stray beats that
   shifted the bars. Both are fixed, and each has a synthetic test now.
 
-The songs come from the [examples of librosa](https://librosa.org/doc/latest/recordings.html). StemSight does not contain them.
+The songs come from the [examples of librosa](https://librosa.org/doc/latest/recordings.html). EarDAW does not contain them.
 
 | Song | By | License |
 |---|---|---|
@@ -222,7 +226,7 @@ The songs come from the [examples of librosa](https://librosa.org/doc/latest/rec
 
 ## 4. The studio
 
-Measured on 2026-12-29 with the song of `stemsight demo`, seven tracks and 55 s, in Chrome without a window, 1440 by 900 pixels:
+Measured on 2026-12-29 with the song of `eardaw demo`, seven tracks and 55 s, in Chrome without a window, 1440 by 900 pixels:
 
 ```bash
 uv run python tools/check_studio.py
@@ -247,5 +251,5 @@ uv run python tools/check_studio.py
 - **More than about a minute of live listening with the models running.** Longer recordings were only tested with one window repeated, as
   described above. The time limit is 30 minutes by default.
 - **How clean the stems are** compared with other tools. `deep` uses HTDemucs as it is, so its published results apply to the stems
-  before StemSight moves melody and sound effects into tracks of their own.
+  before EarDAW moves melody and sound effects into tracks of their own.
 - **Windows, Linux, NVIDIA GPUs and Intel Macs.**

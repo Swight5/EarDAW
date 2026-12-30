@@ -2,9 +2,9 @@
 
 import re
 
-from stemsight.plugins import ExporterPlugin, PluginError
-from stemsight.schema import SpeechEvent
-from stemsight.views.untrusted import plain
+from eardaw.plugins import ExporterPlugin, PluginError
+from eardaw.schema import SpeechEvent
+from eardaw.views.untrusted import plain
 
 LINE = 42  # letters; two lines at most, as is usual for subtitles
 LONGEST_SEC = 6.0

@@ -1,8 +1,8 @@
 import numpy as np
 import pytest
 
-from stemsight.plugins import PluginContext, ResourceExhausted
-from stemsight.plugins.testing import SeparatorContract, load_plugin, test_audio
+from eardaw.plugins import PluginContext, ResourceExhausted
+from eardaw.plugins.testing import SeparatorContract, load_plugin, test_audio
 
 
 class TestPlugin(SeparatorContract):

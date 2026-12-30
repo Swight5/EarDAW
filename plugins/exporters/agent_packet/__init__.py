@@ -1,8 +1,8 @@
 """What an agent gets to see of a recording, as files: to paste into a chat, or to keep with a bug report."""
 
-from stemsight.plugins import ExporterPlugin, PluginError
-from stemsight.views import context_packet
-from stemsight.views.packet import LEAST
+from eardaw.plugins import ExporterPlugin, PluginError
+from eardaw.views import context_packet
+from eardaw.views.packet import LEAST
 
 MOST = 200_000
 

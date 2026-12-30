@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  STEMSIGHT_OFFLINE: "1" # no test may download a model; tests that need one are skipped
+  EARDAW_OFFLINE: "1" # no test may download a model; tests that need one are skipped
 
 jobs:
   lint:
@@ -79,7 +79,7 @@ jobs:
       - run: npm test
       - run: npm run build
       - name: The committed page was built from these sources
-        run: git diff --exit-code -- ../src/stemsight/studio/static/sources.sha256 || { echo "::error::Run 'npm run build' in ui/ and commit src/stemsight/studio/static"; exit 1; }
+        run: git diff --exit-code -- ../src/eardaw/studio/static/sources.sha256 || { echo "::error::Run 'npm run build' in ui/ and commit src/eardaw/studio/static"; exit 1; }
 
   package:
     name: Package, licenses and privacy

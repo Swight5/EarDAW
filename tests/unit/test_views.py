@@ -2,10 +2,10 @@ import re
 
 import pytest
 
-from stemsight.audit.critique import critique
-from stemsight.plugins.testing import sample_analysis
-from stemsight.schema import Section, SkippedCheck, Tag
-from stemsight.views import compact, critique_text, select, track_table
+from eardaw.audit.critique import critique
+from eardaw.plugins.testing import sample_analysis
+from eardaw.schema import Section, SkippedCheck, Tag
+from eardaw.views import compact, critique_text, select, track_table
 
 SAMPLE = """\
 120.0 BPM · 4/4 · E minor · rev 1 locked · named 99.3% / residual 0.7%

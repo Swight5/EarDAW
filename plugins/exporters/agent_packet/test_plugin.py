@@ -3,8 +3,8 @@ from dataclasses import replace
 
 import pytest
 
-from stemsight.plugins import PluginError
-from stemsight.plugins.testing import ExporterContract, load_plugin
+from eardaw.plugins import PluginError
+from eardaw.plugins.testing import ExporterContract, load_plugin
 
 
 class TestAgentPacket(ExporterContract):

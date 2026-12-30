@@ -1,7 +1,7 @@
 import pytest
 
-from stemsight.plugins.base import THEME_COLORS
-from stemsight.plugins.testing import ThemeContract, load_plugin
+from eardaw.plugins.base import THEME_COLORS
+from eardaw.plugins.testing import ThemeContract, load_plugin
 
 
 def brightness(color):

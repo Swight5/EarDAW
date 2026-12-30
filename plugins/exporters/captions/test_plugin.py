@@ -2,10 +2,10 @@ import re
 
 import pytest
 
-from stemsight.plugins import PluginError
-from stemsight.plugins.testing import ExporterContract, load_plugin, sample_analysis
-from stemsight.project import save_project
-from stemsight.schema import Word
+from eardaw.plugins import PluginError
+from eardaw.plugins.testing import ExporterContract, load_plugin, sample_analysis
+from eardaw.project import save_project
+from eardaw.schema import Word
 
 
 def with_words(words, tmp_path, **changes):

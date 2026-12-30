@@ -47,7 +47,7 @@ export function Transport() {
   const known = projects.some((p) => p.project_id === projectId);
   return (
     <header className="transport">
-      <h1>StemSight</h1>
+      <h1>EarDAW</h1>
       <label className="project">
         <span className="hidden">Project</span>
         <select value={projectId ?? ""} disabled={!!recording || !projects.length} onChange={(e) => void open(e.target.value)}>

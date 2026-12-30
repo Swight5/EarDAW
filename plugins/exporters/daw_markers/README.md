@@ -3,7 +3,7 @@
 Brings the shape of a recording into a DAW: its tempo, its sections, its chords and everything that happens in it.
 
 ```bash
-stemsight export song.stemsight --format daw_markers -o markers
+eardaw export song.eardaw --format daw_markers -o markers
 ```
 
 | File | Holds |

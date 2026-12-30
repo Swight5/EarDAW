@@ -1,8 +1,8 @@
 import numpy as np
 import pytest
 
-from stemsight.dsp.rhythm import BeatTrack, build_grid
-from stemsight.dsp.structure import find_sections
+from eardaw.dsp.rhythm import BeatTrack, build_grid
+from eardaw.dsp.structure import find_sections
 from tests.synth.audio import SR, chord_progression, drum_loop
 
 

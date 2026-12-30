@@ -2,8 +2,8 @@ import os
 
 import pytest
 
-from stemsight.folders import Folders, NotAllowed
-from stemsight.project.library import findable, projects_in
+from eardaw.folders import Folders, NotAllowed
+from eardaw.project.library import findable, projects_in
 
 
 def project(at, project_id, age=0, pad=0):
@@ -19,8 +19,8 @@ def ids(*roots):
 
 
 def test_the_newest_project_comes_first(tmp_path):
-    project(tmp_path / "old.stemsight", "old-song", age=100)
-    project(tmp_path / "deep" / "er" / "new.stemsight", "new-song")
+    project(tmp_path / "old.eardaw", "old-song", age=100)
+    project(tmp_path / "deep" / "er" / "new.eardaw", "new-song")
     assert ids(tmp_path) == ["new-song", "old-song"]
 
 
@@ -32,7 +32,7 @@ def test_a_project_that_says_its_name_late_is_found_too(tmp_path):
 def test_hidden_folders_links_and_other_files_are_passed_over(tmp_path):
     inside, outside = tmp_path / "in", tmp_path / "out"
     inside.mkdir()
-    project(inside / ".song.stemsight.123", "half-written")
+    project(inside / ".song.eardaw.123", "half-written")
     project(outside / "a", "not-allowed")
     (inside / "link").symlink_to(outside)
     (inside / "other").mkdir()
@@ -73,7 +73,7 @@ class TestWhereNewProjectsGo:
 
     @pytest.mark.parametrize("inside", ["renders", "stems", "renders/more"])
     def test_beside_the_project_that_a_file_is_in(self, tmp_path, inside):
-        folder = project(tmp_path / "mine" / "song.stemsight", "outer-song") / inside
+        folder = project(tmp_path / "mine" / "song.eardaw", "outer-song") / inside
         folder.mkdir(parents=True)
         assert findable(Folders.of([tmp_path]), folder.resolve()) == (tmp_path / "mine").resolve()
 
@@ -83,7 +83,7 @@ class TestWhereNewProjectsGo:
         folder.mkdir(parents=True)
         place = findable(Folders.of([tmp_path]), folder.resolve())
         assert folder.resolve().is_relative_to(place)
-        project(place / "new.stemsight", "new-song")
+        project(place / "new.eardaw", "new-song")
         assert ids(tmp_path) == ["new-song"]
 
     def test_a_closer_folder_wins(self, tmp_path):
@@ -92,6 +92,6 @@ class TestWhereNewProjectsGo:
         assert findable(Folders.of([tmp_path, deep]), deep.resolve()) == deep.resolve()
 
     def test_an_allowed_folder_that_is_a_project_has_no_room(self, tmp_path):
-        root = project(tmp_path / "song.stemsight", "outer-song")
+        root = project(tmp_path / "song.eardaw", "outer-song")
         with pytest.raises(NotAllowed, match="allow the folder around it"):
             findable(Folders.of([root]), root.resolve())

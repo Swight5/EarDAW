@@ -3,11 +3,11 @@
 import numpy as np
 import pytest
 
-from stemsight.audit.critique import critique
-from stemsight.engine.offline import Options, analyze_audio
-from stemsight.plugins import SeparatorPlugin
-from stemsight.plugins.registry import PluginEntry, discover
-from stemsight.schema import validate_scene
+from eardaw.audit.critique import critique
+from eardaw.engine.offline import Options, analyze_audio
+from eardaw.plugins import SeparatorPlugin
+from eardaw.plugins.registry import PluginEntry, discover
+from eardaw.schema import validate_scene
 from tests.synth.audio import SR, drum_loop, effect, place, song, stereo
 from tests.synth.score import f1
 from tests.synth.speech import speech_at
@@ -152,7 +152,7 @@ def test_any_foreign_sound_in_a_song_is_reported_within_50_ms(plugins, name):
 
 @pytest.mark.models
 def test_deep_mode_hears_the_same_song_better(plugins, tune):
-    from stemsight.models.weights import MANIFEST, default_cache, is_cached
+    from eardaw.models.weights import MANIFEST, default_cache, is_cached
 
     pytest.importorskip("demucs")
     needed = plugins.get("separators", "htdemucs").weights
@@ -297,7 +297,7 @@ class TestBrokenPlugins:
             analyze_audio(tune.audio, SR, Options(separator="nope"), plugins)
 
     def test_a_crashing_classifier_is_reported_once(self, plugins, tune):
-        from stemsight.plugins import ClassifierPlugin
+        from eardaw.plugins import ClassifierPlugin
 
         class Bad(ClassifierPlugin):
             id = "bad"

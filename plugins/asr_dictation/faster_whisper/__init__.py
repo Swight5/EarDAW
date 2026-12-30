@@ -6,9 +6,9 @@ import logging
 import math
 from importlib.util import find_spec
 
-from stemsight.models.weights import WeightError, fetch_folder, folder_files, folder_is_cached, is_offline
-from stemsight.plugins import Availability, PluginUnavailable, TranscriberPlugin
-from stemsight.plugins.asr import WHISPER_LANGUAGES, RawSegment, RawWord, transcribe_regions
+from eardaw.models.weights import WeightError, fetch_folder, folder_files, folder_is_cached, is_offline
+from eardaw.plugins import Availability, PluginUnavailable, TranscriberPlugin
+from eardaw.plugins.asr import WHISPER_LANGUAGES, RawSegment, RawWord, transcribe_regions
 
 MODELS = {"fast": "whisper-base-ct2", "deep": "whisper-large-v3-turbo-ct2"}
 
@@ -35,7 +35,7 @@ class FasterWhisper(TranscriberPlugin):
     @classmethod
     def availability(cls, ctx):
         if find_spec("faster_whisper") is None:
-            return Availability(False, "faster-whisper is not installed; run: pip install 'stemsight[asr]'")
+            return Availability(False, "faster-whisper is not installed; run: pip install 'eardaw[asr]'")
         if is_offline() and not folder_is_cached(model_for(ctx), ctx.cache_dir):
             return Availability(False, f"{model_for(ctx)} is not downloaded and offline mode is on")
         return Availability(True)
@@ -67,7 +67,7 @@ class FasterWhisper(TranscriberPlugin):
             language=language,
             word_timestamps=True,
             condition_on_previous_text=False,  # one mistake must not steer the rest
-            vad_filter=False,  # StemSight already chose the regions
+            vad_filter=False,  # EarDAW already chose the regions
         )
         out = [
             RawSegment(s.text, s.start, s.end, [RawWord(w.word, w.start, w.end, w.probability) for w in s.words or []], math.exp(min(0.0, s.avg_logprob)))

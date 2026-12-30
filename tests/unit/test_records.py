@@ -2,13 +2,13 @@
 
 import pytest
 
-from stemsight.audit.critique import critique
-from stemsight.plugins.testing import sample_analysis
-from stemsight.project.save import first_revision
-from stemsight.schema import Finding
-from stemsight.views.history import history
-from stemsight.views.records import event_record, fault_record, overview, track_record
-from stemsight.views.tokens import estimate
+from eardaw.audit.critique import critique
+from eardaw.plugins.testing import sample_analysis
+from eardaw.project.save import first_revision
+from eardaw.schema import Finding
+from eardaw.views.history import history
+from eardaw.views.records import event_record, fault_record, overview, track_record
+from eardaw.views.tokens import estimate
 
 
 @pytest.fixture(scope="module")
@@ -68,7 +68,7 @@ class TestTrack:
 
     def test_effects_only_where_something_was_measured(self, analysis, scene):
         assert track_record(scene, "drums").fx is None
-        from stemsight.dsp.fx import fx_profile
+        from eardaw.dsp.fx import fx_profile
 
         scene.track("drums").fx_profile = fx_profile(analysis.audio["drums"], analysis.sample_rate)
         fx = track_record(scene, "drums").fx

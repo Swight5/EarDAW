@@ -10,9 +10,9 @@ import time
 import numpy as np
 import pytest
 
-from stemsight.project import ProjectReader
-from stemsight.project.bundle import read_float_wav
-from stemsight.project.revisions import replay
+from eardaw.project import ProjectReader
+from eardaw.project.bundle import read_float_wav
+from eardaw.project.revisions import replay
 from tests.synth.audio import SR, song
 from tests.synth.live import needs_speech_models, record
 from tests.synth.speech import speech_at
@@ -53,7 +53,7 @@ def check(root, audio, sr=SR):
 
 @pytest.fixture(scope="module")
 def session(tune, tmp_path_factory):
-    root = tmp_path_factory.mktemp("live") / "song.stemsight"
+    root = tmp_path_factory.mktemp("live") / "song.eardaw"
     seen = []
 
     def watch(s, told):
@@ -149,7 +149,7 @@ def test_a_slow_pass_b_drains_its_backlog_and_loses_nothing(tune, tmp_path):
             time.sleep(4)  # at double speed this is more than Pass B can afford
             return self.real(*args)
 
-    root = tmp_path / "slow.stemsight"
+    root = tmp_path / "slow.eardaw"
     s, _ = record(root, tune.audio, speed=8.0, refiner=Slow)
     check(root, tune.audio)
     windows = [x for x in log(root) if x["event"] == "window_refined"]
@@ -160,7 +160,7 @@ def test_a_slow_pass_b_drains_its_backlog_and_loses_nothing(tune, tmp_path):
 
 def test_sound_that_the_device_loses_is_logged_and_replaced_by_silence(tune, tmp_path):
     x = tune.audio[:, : 14 * SR]
-    root = tmp_path / "gap.stemsight"
+    root = tmp_path / "gap.eardaw"
     s, told = record(root, x, drops=[(5 * SR, 2048)])
     (gap,) = s.recorder.gaps
     assert gap.cause == "device" and gap.exact and gap.frames >= 2048
@@ -178,7 +178,7 @@ def test_no_words_from_silence_or_noise(sound, tmp_path):
     n = 14 * SR
     g, t = np.random.default_rng(0), np.arange(n) / SR
     x = {"silence": 0 * t, "noise": 0.05 * g.standard_normal(n), "hum": 0.2 * np.sin(2 * np.pi * 120 * t)}[sound]
-    root = tmp_path / "x.stemsight"
+    root = tmp_path / "x.eardaw"
     x = np.stack([x, x]).astype(np.float32)
     record(root, x, speech=True)
     project = check(root, x)
@@ -194,7 +194,7 @@ TIMES = [1.0, 1.5, 2.0, 2.8, 3.3, 3.8, 9.0, 9.3, 9.7, 10.2]
 def test_live_words_appear_quickly_and_become_the_final_transcript(tmp_path):
     needs_speech_models()
     x = speech_at(WORDS, TIMES, 14).astype(np.float32)[None]
-    root = tmp_path / "talk.stemsight"
+    root = tmp_path / "talk.eardaw"
     record(root, x, speed=1.0, speech=True)
     project = check(root, x)
     changes = [c for r in project.revisions() for c in r["changes"]]
@@ -209,7 +209,7 @@ def test_live_words_appear_quickly_and_become_the_final_transcript(tmp_path):
 
 
 def test_the_time_limit_ends_the_recording(tune, tmp_path):
-    root = tmp_path / "x.stemsight"
+    root = tmp_path / "x.eardaw"
     s, told = record(root, tune.audio, max_minutes=4 / 60, speed=2.0)
     check(root, tune.audio[:, : 4 * SR])
     assert told[-1]["stopped_by"] == "time_limit"
@@ -231,7 +231,7 @@ def test_a_window_that_cannot_be_analysed_stays_in_the_residual(tune, tmp_path):
 
         return Once()
 
-    root = tmp_path / "x.stemsight"
+    root = tmp_path / "x.eardaw"
     x = tune.audio[:, : 20 * SR]
     record(root, x, refiner=broken)
     project = check(root, x)
@@ -240,5 +240,5 @@ def test_a_window_that_cannot_be_analysed_stays_in_the_residual(tune, tmp_path):
 
 def test_very_short_recordings_work(tune, tmp_path):
     x = tune.audio[:, : SR // 2]
-    record(tmp_path / "x.stemsight", x, speed=1.0)
-    check(tmp_path / "x.stemsight", x)
+    record(tmp_path / "x.eardaw", x, speed=1.0)
+    check(tmp_path / "x.eardaw", x)

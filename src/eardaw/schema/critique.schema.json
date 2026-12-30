@@ -1,0 +1,140 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:eardaw:schema:critique:1.0.0",
+ "title": "CritiqueReport",
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "schema_version",
+  "project_id",
+  "revision_id",
+  "findings",
+  "skipped_checks"
+ ],
+ "properties": {
+  "schema_version": {
+   "const": "1.0.0"
+  },
+  "project_id": {
+   "type": "string"
+  },
+  "revision_id": {
+   "type": "integer",
+   "minimum": 0
+  },
+  "findings": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "id",
+     "check",
+     "severity",
+     "confidence",
+     "tracks",
+     "start_sec",
+     "end_sec",
+     "bar_start",
+     "bar_end",
+     "measured",
+     "threshold",
+     "unit",
+     "summary",
+     "suggestion"
+    ],
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "check": {
+      "enum": [
+       "clipping",
+       "true_peak",
+       "masking",
+       "hum",
+       "phase",
+       "tempo_drift",
+       "buried_vocals"
+      ]
+     },
+     "severity": {
+      "enum": [
+       "info",
+       "warning",
+       "error"
+      ]
+     },
+     "confidence": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+     },
+     "tracks": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "start_sec": {
+      "type": "number",
+      "minimum": 0
+     },
+     "end_sec": {
+      "type": "number",
+      "minimum": 0
+     },
+     "bar_start": {
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "bar_end": {
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "measured": {
+      "type": "number"
+     },
+     "threshold": {
+      "type": "number"
+     },
+     "unit": {
+      "type": "string"
+     },
+     "summary": {
+      "type": "string"
+     },
+     "suggestion": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    }
+   }
+  },
+  "skipped_checks": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "check",
+     "reason"
+    ],
+    "properties": {
+     "check": {
+      "type": "string"
+     },
+     "reason": {
+      "type": "string"
+     }
+    }
+   }
+  }
+ }
+}

@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from stemsight.dsp.notes import transcribe
+from eardaw.dsp.notes import transcribe
 from tests.synth.audio import SR, midi_hz, note_sequence, place, tone
 from tests.synth.score import f1
 
@@ -122,8 +122,8 @@ def test_pitch_range_can_be_limited():
 
 def test_a_repeated_note_is_counted_once_after_rough_separation(tmp_path):
     """The fast separator lets a hint of each bass note sound just before its attack."""
-    from stemsight.plugins import AudioBuffer, PluginContext
-    from stemsight.plugins.registry import discover
+    from eardaw.plugins import AudioBuffer, PluginContext
+    from eardaw.plugins.registry import discover
     from tests.synth.audio import song
 
     s = song(120, sfx_at=None)

@@ -4,12 +4,12 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from stemsight.audit.critique import critique
-from stemsight.plugins.testing import sample_analysis
-from stemsight.schema import Finding
-from stemsight.views.packet import LEAST, context_packet, overview_text
-from stemsight.views.tokens import estimate
-from stemsight.views.untrusted import CLOSE, OPEN
+from eardaw.audit.critique import critique
+from eardaw.plugins.testing import sample_analysis
+from eardaw.schema import Finding
+from eardaw.views.packet import LEAST, context_packet, overview_text
+from eardaw.views.tokens import estimate
+from eardaw.views.untrusted import CLOSE, OPEN
 
 
 def long(scene, times):
@@ -146,7 +146,7 @@ def test_a_chord_that_never_ends_costs_no_memory(analysis):
     """A project from somebody else may say anything. Two hundred million cells used to take gigabytes."""
     import tracemalloc
 
-    from stemsight.views.text import bars_of
+    from eardaw.views.text import bars_of
 
     scene = analysis.scene.model_copy(deep=True)
     scene.beat_grid = []
@@ -160,7 +160,7 @@ def test_a_chord_that_never_ends_costs_no_memory(analysis):
 
 
 def test_a_fault_in_many_places_is_told_briefly(report):
-    from stemsight.views.text import critique_text
+    from eardaw.views.text import critique_text
 
     f = Finding(id="x", check="masking", severity="warning", confidence=1, tracks=["bass"], start_sec=0, end_sec=1, measured=1, threshold=0, unit="dB", summary="s")
     many = report.model_copy(update={"findings": [f.model_copy(update={"start_sec": float(k)}) for k in range(3000)]})

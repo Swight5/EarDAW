@@ -63,10 +63,10 @@ export function HelpPanel() {
 export function MicrophonePanel() {
   return (
     <Dialog title="The microphone is off" className="microphone">
-      <p>StemSight never records before you have allowed it once. Run this in a terminal and answer yes. Then press L again.</p>
-      <code>stemsight listen</code>
+      <p>EarDAW never records before you have allowed it once. Run this in a terminal and answer yes. Then press L again.</p>
+      <code>eardaw listen</code>
       <p>Recordings stay on this computer. To try the live view without a microphone, start the studio with a file:</p>
-      <code>stemsight ui --simulate song.wav</code>
+      <code>eardaw ui --simulate song.wav</code>
     </Dialog>
   );
 }

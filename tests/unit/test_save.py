@@ -4,11 +4,11 @@ import numpy as np
 import pytest
 from symusic import Score
 
-from stemsight.audit.critique import critique
-from stemsight.dsp.grid import grid_of
-from stemsight.plugins.testing import sample_analysis
-from stemsight.project import BundleError, ProjectReader, save_project
-from stemsight.schema import check_contract
+from eardaw.audit.critique import critique
+from eardaw.dsp.grid import grid_of
+from eardaw.plugins.testing import sample_analysis
+from eardaw.project import BundleError, ProjectReader, save_project
+from eardaw.schema import check_contract
 
 
 @pytest.fixture(scope="module")
@@ -19,7 +19,7 @@ def analysis():
 @pytest.fixture(scope="module")
 def project(analysis, tmp_path_factory):
     report = critique(analysis.scene, analysis.mix, analysis.audio)
-    return save_project(analysis, tmp_path_factory.mktemp("p") / "song.stemsight", critique=report)
+    return save_project(analysis, tmp_path_factory.mktemp("p") / "song.eardaw", critique=report)
 
 
 def test_everything_can_be_read_back(analysis, project):
@@ -59,7 +59,7 @@ def test_an_existing_folder_is_never_overwritten_by_accident(analysis, project, 
         save_project(analysis, project.root)
     assert json.loads((project.root / "scene.json").read_text()) == before
     (tmp_path / "photos").mkdir()
-    with pytest.raises(BundleError, match="not a StemSight project"):
+    with pytest.raises(BundleError, match="not an EarDAW project"):
         save_project(analysis, tmp_path / "photos", overwrite=True)
 
 

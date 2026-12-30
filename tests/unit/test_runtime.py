@@ -1,5 +1,5 @@
-from stemsight.models.runtime import BUNDLED, DATA
-from stemsight.project import sha256_file
+from eardaw.models.runtime import BUNDLED, DATA
+from eardaw.project import sha256_file
 
 
 def test_shipped_models_are_the_files_we_name_in_every_project():

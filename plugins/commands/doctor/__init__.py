@@ -1,11 +1,11 @@
-"""`stemsight doctor`: what works on this computer, what is missing and how to get it. Downloads nothing."""
+"""`eardaw doctor`: what works on this computer, what is missing and how to get it. Downloads nothing."""
 
 import argparse
 import json
 import platform
 from importlib.util import find_spec
 
-from stemsight.plugins import CommandPlugin, can_run
+from eardaw.plugins import CommandPlugin, can_run
 
 
 class Doctor(CommandPlugin):
@@ -16,11 +16,11 @@ class Doctor(CommandPlugin):
     help = "Show what works on this computer and what is missing."
 
     def run(self, argv, service, ctx):
-        import stemsight
-        from stemsight.engine.offline import devices
-        from stemsight.models.weights import MANIFEST, model_list
+        import eardaw
+        from eardaw.engine.offline import devices
+        from eardaw.models.weights import MANIFEST, model_list
 
-        parser = argparse.ArgumentParser("stemsight doctor", description=self.help)
+        parser = argparse.ArgumentParser("eardaw doctor", description=self.help)
         parser.add_argument("--json", action="store_true", help="print the report as JSON")
         as_json = parser.parse_args(list(argv)).json
 
@@ -29,13 +29,13 @@ class Doctor(CommandPlugin):
         ok = all(status != "problem" for status, _, _ in checks)
         if as_json:
             print(json.dumps({
-                "ok": ok, "version": stemsight.__version__, "python": platform.python_version(), "platform": platform.platform(),
+                "ok": ok, "version": eardaw.__version__, "python": platform.python_version(), "platform": platform.platform(),
                 "devices": devices(), "checks": [{"status": s, "name": n, "detail": d} for s, n, d in checks],
                 "models": [{"name": m.name, "bytes": m.size, "license": m.license, "downloaded": m.cached} for m in models],
             }, indent=1))  # fmt: skip
             return 0 if ok else 1
 
-        print(f"StemSight {stemsight.__version__} · Python {platform.python_version()} · {platform.platform()} · {', '.join(devices())}\n")
+        print(f"EarDAW {eardaw.__version__} · Python {platform.python_version()} · {platform.platform()} · {', '.join(devices())}\n")
         for status, name, detail in checks:
             print(f"{status:<9}{name:<16}{detail}")
         print(f"\nModels in {service.cache_dir / 'weights'}")
@@ -45,14 +45,14 @@ class Doctor(CommandPlugin):
 
     def _live(self, service, ctx):
         """Looks at the settings and the installed parts. It never opens the microphone."""
-        from stemsight.live.microphone import MicrophoneError, _portaudio
-        from stemsight.settings import SettingsError, load, settings_path
+        from eardaw.live.microphone import MicrophoneError, _portaudio
+        from eardaw.settings import SettingsError, load, settings_path
 
         out = []
         try:
             _portaudio()
             mine = load()
-            detail = f"allowed, up to {mine.max_minutes:g} min" if mine.microphone_allowed else f"not allowed yet; `stemsight listen` asks you, or edit {settings_path()}"
+            detail = f"allowed, up to {mine.max_minutes:g} min" if mine.microphone_allowed else f"not allowed yet; `eardaw listen` asks you, or edit {settings_path()}"
             out.append(("ok" if mine.microphone_allowed else "off", "microphone", detail))
         except MicrophoneError as e:
             out.append(("missing", "microphone", str(e)))
@@ -67,25 +67,25 @@ class Doctor(CommandPlugin):
         return out
 
     def _agents(self):
-        from stemsight.settings import SettingsError, load
+        from eardaw.settings import SettingsError, load
 
         try:
             folders = load().folders
         except SettingsError as e:
             return ("problem", "agents", str(e))
-        return ("ok", "agents", f"stemsight mcp may use {', '.join(folders) or '~/StemSight, or the folders you name with --allow'}")
+        return ("ok", "agents", f"eardaw mcp may use {', '.join(folders) or '~/EarDAW, or the folders you name with --allow'}")
 
     def _checks(self, service, ctx):
-        from stemsight.engine.offline import devices
-        from stemsight.ingest import files
-        from stemsight.models.runtime import BUNDLED, DATA
+        from eardaw.engine.offline import devices
+        from eardaw.ingest import files
+        from eardaw.models.runtime import BUNDLED, DATA
 
         registry, out = service.registry, []
         lost = [name for name in BUNDLED if not (DATA / name).is_file()]
-        out.append(("problem", "fast analysis", f"missing files: {', '.join(lost)}; install StemSight again") if lost else ("ok", "fast analysis", "works without any download"))
+        out.append(("problem", "fast analysis", f"missing files: {', '.join(lost)}; install EarDAW again") if lost else ("ok", "fast analysis", "works without any download"))
 
         tools = files.converters()
-        out.append(("ok", "M4A and video", f"through {tools[0]}") if tools else ("missing", "M4A and video", "install ffmpeg, or run: pip install 'stemsight[media]'"))
+        out.append(("ok", "M4A and video", f"through {tools[0]}") if tools else ("missing", "M4A and video", "install ffmpeg, or run: pip install 'eardaw[media]'"))
 
         def usable(kind, skip=()):
             """(ids that work here, reasons for the rest)"""
@@ -100,9 +100,9 @@ class Doctor(CommandPlugin):
         if deep and find_spec("beat_this"):
             out.append(("ok", "deep analysis", f"{', '.join(deep)} on {devices()[0]}, beat_this on cpu"))
         else:
-            out.append(("missing", "deep analysis", "; ".join(why) or "run: pip install 'stemsight[deep]'"))
+            out.append(("missing", "deep analysis", "; ".join(why) or "run: pip install 'eardaw[deep]'"))
         speech, why = usable("asr_dictation")
-        out.append(("ok", "speech", ", ".join(speech)) if speech else ("missing", "speech", "; ".join(why) or "run: pip install 'stemsight[asr]'"))
+        out.append(("ok", "speech", ", ".join(speech)) if speech else ("missing", "speech", "; ".join(why) or "run: pip install 'eardaw[asr]'"))
         out += [*self._live(service, ctx), self._agents()]
         connectors, why = usable("connectors")
         out += [("ok", "connectors", ", ".join(connectors))] if connectors else []

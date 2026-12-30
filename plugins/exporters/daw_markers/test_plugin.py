@@ -3,9 +3,9 @@ import csv
 import pytest
 from symusic import Score
 
-from stemsight.plugins.testing import ExporterContract, load_plugin, sample_analysis
-from stemsight.project import save_project
-from stemsight.schema import Section
+from eardaw.plugins.testing import ExporterContract, load_plugin, sample_analysis
+from eardaw.project import save_project
+from eardaw.schema import Section
 
 
 class TestDawMarkers(ExporterContract):

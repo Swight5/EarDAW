@@ -18,13 +18,13 @@ import soundfile as sf
 from websockets.exceptions import InvalidStatus
 from websockets.sync.client import connect
 
-from stemsight.folders import Folders
-from stemsight.live.simulate import Simulated
-from stemsight.plugins.registry import discover
-from stemsight.plugins.testing import sample_analysis
-from stemsight.project import save_project
-from stemsight.service import SceneService
-from stemsight.studio.server import Studio
+from eardaw.folders import Folders
+from eardaw.live.simulate import Simulated
+from eardaw.plugins.registry import discover
+from eardaw.plugins.testing import sample_analysis
+from eardaw.project import save_project
+from eardaw.service import SceneService
+from eardaw.studio.server import Studio
 from tests.unit.test_follow import grow
 
 
@@ -37,7 +37,7 @@ class Browser:
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
         headers = {k.replace("_", "-"): v for k, v in headers.items()}
         if method != "GET" and method != "HEAD":
-            headers = {"Origin": self.origin, "X-StemSight": "studio", "Content-Type": "application/json"} | headers
+            headers = {"Origin": self.origin, "X-EarDAW": "studio", "Content-Type": "application/json"} | headers
         headers = {k: v for k, v in headers.items() if v is not None}
         c.request(method, path, None if body is None else json.dumps(body), headers)
         r = c.getresponse()
@@ -69,10 +69,10 @@ def until(ws, *types, seconds=10):
 
 @pytest.fixture
 def folder(tmp_path, monkeypatch):
-    monkeypatch.setenv("STEMSIGHT_CONFIG", str(tmp_path / "config.toml"))
+    monkeypatch.setenv("EARDAW_CONFIG", str(tmp_path / "config.toml"))
     music = tmp_path / "music"
     music.mkdir()
-    save_project(sample_analysis(), music / "song.stemsight")
+    save_project(sample_analysis(), music / "song.eardaw")
     return music
 
 
@@ -144,7 +144,7 @@ class TestSound:
     def test_a_whole_track(self, web, folder):
         status, head, data = web("GET", f"{SONG}/audio/bass.wav")
         x, _ = sf.read(io.BytesIO(data), dtype="float32")
-        truth, _ = sf.read(folder / "song.stemsight" / "stems" / "bass.wav", dtype="float32")
+        truth, _ = sf.read(folder / "song.eardaw" / "stems" / "bass.wav", dtype="float32")
         assert status == 200 and head["accept-ranges"] == "bytes" and head["content-type"] == "audio/wav" and np.array_equal(x, truth)
 
     @pytest.mark.parametrize(("ask", "a", "b"), [("bytes=0-0", 0, 1), ("bytes=100-299", 100, 300), ("bytes=5000-", 5000, None), ("bytes=-64", -64, None), ("bytes=100-99999999", 100, None)])
@@ -197,7 +197,7 @@ class TestSafety:
             assert web("GET", path, Origin="http://localhost:3000")[0] == 403
         assert web("GET", "/api/session", Sec_Fetch_Site="same-origin", Origin=web.origin)[0] == 200
 
-    @pytest.mark.parametrize("change", [{"Origin": "http://evil.example"}, {"Origin": "null"}, {"X_StemSight": None}, {"Content_Type": "text/plain"}])
+    @pytest.mark.parametrize("change", [{"Origin": "http://evil.example"}, {"Origin": "null"}, {"X_EarDAW": None}, {"Content_Type": "text/plain"}])
     def test_other_websites_cannot_do_anything(self, web, change):
         assert web("POST", "/api/listen/start", {}, **change)[0] in (403, 415)
 
@@ -226,14 +226,14 @@ class TestSafety:
 
     def test_a_link_out_of_the_project_is_no_download(self, web, folder, tmp_path):
         (tmp_path / "secret.txt").write_text("secret")
-        renders = folder / "song.stemsight" / "renders"
+        renders = folder / "song.eardaw" / "renders"
         renders.mkdir()
         (renders / "x.txt").symlink_to(tmp_path / "secret.txt")
         (renders / "own.txt").write_text("mine")
         assert web("GET", f"{SONG}/renders/x.txt")[0] == 403 and web("GET", f"{SONG}/renders/own.txt")[2] == b"mine"
 
     def test_a_stem_that_is_a_link_to_the_outside_does_not_play(self, web, folder, tmp_path):
-        stem = folder / "song.stemsight" / "stems" / "bass.wav"
+        stem = folder / "song.eardaw" / "stems" / "bass.wav"
         stem.rename(tmp_path / "bass.wav")
         stem.symlink_to(tmp_path / "bass.wav")
         status, _, data = web("GET", f"{SONG}/audio/bass.wav")
@@ -253,7 +253,7 @@ class TestWriting:
     def test_exports_land_in_the_renders_and_can_be_downloaded(self, web, folder):
         made = web.json(f"{SONG}/export", {"exporter": "midi_bundle"})
         assert made["folder"] == "midi_bundle" and "sample-song-00000000.mid" in [f["name"] for f in made["files"]]
-        assert (folder / "song.stemsight" / "renders" / "midi_bundle").is_dir()
+        assert (folder / "song.eardaw" / "renders" / "midi_bundle").is_dir()
         assert web("GET", f"{SONG}/renders/midi_bundle/sample-song-00000000.mid")[2][:4] == b"MThd"
         _, head, data = web("GET", f"{SONG}/renders/midi_bundle.zip")
         with zipfile.ZipFile(io.BytesIO(data)) as z:
@@ -266,12 +266,12 @@ class TestWriting:
 
     def test_a_solo_of_some_bars(self, web, folder):
         r = web.json(f"{SONG}/render", {"solo": ["bass"], "start_sec": 2, "end_sec": 4})
-        assert r["adds_up"] and sf.info(folder / "song.stemsight" / "renders" / r["file"]).duration == pytest.approx(2)
+        assert r["adds_up"] and sf.info(folder / "song.eardaw" / "renders" / r["file"]).duration == pytest.approx(2)
 
 
 class TestCommand:
     def run(self, folder, *options):
-        p = subprocess.Popen([sys.executable, "-m", "stemsight", "ui", "--no-open", "--allow", str(folder), *options], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        p = subprocess.Popen([sys.executable, "-m", "eardaw", "ui", "--no-open", "--allow", str(folder), *options], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         return p, p.stdout.readline()
 
     def test_it_says_where_it_is_and_ends_with_ctrl_c(self, folder):
@@ -308,16 +308,16 @@ class TestLive:
             assert until(ws, "hello")["projects"][0]["project_id"] == "sample-song-00000000"
             ws.send(json.dumps({"type": "watch", "project_id": "sample-song-00000000", "revision": 1}))
             until(ws, "watching")
-            grow(folder / "song.stemsight", 2, status="refining")
+            grow(folder / "song.eardaw", 2, status="refining")
             assert until(ws, "revision")["revision_id"] == 2
             assert until(ws, "frame")["frame"]["meta"]["refinement_status"] == "refining"
-            grow(folder / "song.stemsight", 3, status="locked")
+            grow(folder / "song.eardaw", 3, status="locked")
             until(ws, "critique")
 
     def test_a_new_project_is_announced(self, web, folder):
         with web.live() as ws:
             until(ws, "hello")
-            save_project(sample_analysis(), folder / "second.stemsight")
+            save_project(sample_analysis(), folder / "second.eardaw")
             assert len(until(ws, "projects")["projects"]) == 2
 
     def test_nonsense_does_not_end_the_connection(self, web):

@@ -1,9 +1,9 @@
 import json
 
-from stemsight.plugins import PluginContext
-from stemsight.plugins.registry import Registry
-from stemsight.plugins.testing import ConnectorContract, load_plugin
-from stemsight.service import SceneService
+from eardaw.plugins import PluginContext
+from eardaw.plugins.registry import Registry
+from eardaw.plugins.testing import ConnectorContract, load_plugin
+from eardaw.service import SceneService
 
 
 class TestPlugin(ConnectorContract):

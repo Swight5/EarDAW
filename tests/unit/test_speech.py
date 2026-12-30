@@ -1,9 +1,9 @@
 import numpy as np
 import pytest
 
-from stemsight.engine.speech import hear_speech
-from stemsight.models.weights import default_cache
-from stemsight.plugins import (
+from eardaw.engine.speech import hear_speech
+from eardaw.models.weights import default_cache
+from eardaw.plugins import (
     AudioBuffer,
     Availability,
     PluginContext,

@@ -3,13 +3,13 @@
 import numpy as np
 import pytest
 
-from stemsight.dsp.drums import DrumHit
-from stemsight.dsp.notes import Note
-from stemsight.engine.accounting import balance
-from stemsight.engine.events import Clock, drum_event, note_event, unclassified_event
-from stemsight.engine.naming import Namer
-from stemsight.plugins import PluginContext
-from stemsight.plugins.registry import Registry
+from eardaw.dsp.drums import DrumHit
+from eardaw.dsp.notes import Note
+from eardaw.engine.accounting import balance
+from eardaw.engine.events import Clock, drum_event, note_event, unclassified_event
+from eardaw.engine.naming import Namer
+from eardaw.plugins import PluginContext
+from eardaw.plugins.registry import Registry
 from tests.synth.audio import DRUMS, SR, noise_burst, place, stereo, tone
 
 SEC = 6

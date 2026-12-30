@@ -49,7 +49,7 @@ def agent(server):
             yield Agent(portal, client)
 
 
-def program(*args, env=None, module="stemsight"):
+def program(*args, env=None, module="eardaw"):
     return StdioServerParameters(command=sys.executable, args=["-m", module, *map(str, args)], env={k: str(v) for k, v in (env or {}).items()})
 
 

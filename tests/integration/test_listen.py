@@ -1,4 +1,4 @@
-"""`stemsight listen`, its permission, and voice commands. No test here opens a microphone."""
+"""`eardaw listen`, its permission, and voice commands. No test here opens a microphone."""
 
 import json
 import os
@@ -12,11 +12,11 @@ import pytest
 import soundfile as sf
 import soxr
 
-from stemsight.live.session import LiveOptions
-from stemsight.live.simulate import Simulated
-from stemsight.project import BundleError, ProjectReader, read_float_wav
-from stemsight.service import MicrophoneOff, SceneService
-from stemsight.settings import SettingsError, allow_microphone, settings_path
+from eardaw.live.session import LiveOptions
+from eardaw.live.simulate import Simulated
+from eardaw.project import BundleError, ProjectReader, read_float_wav
+from eardaw.service import MicrophoneOff, SceneService
+from eardaw.settings import SettingsError, allow_microphone, settings_path
 from tests.integration.test_cli import run
 from tests.integration.test_live import log
 from tests.synth.audio import SR, song
@@ -26,8 +26,8 @@ from tests.unit.test_wake import said
 
 @pytest.fixture(autouse=True)
 def home(tmp_path, monkeypatch):
-    monkeypatch.setenv("STEMSIGHT_CONFIG", str(tmp_path / "config.toml"))
-    monkeypatch.setattr("stemsight.live.microphone._portaudio", lambda: pytest.fail("a test tried to open the microphone"))
+    monkeypatch.setenv("EARDAW_CONFIG", str(tmp_path / "config.toml"))
+    monkeypatch.setattr("eardaw.live.microphone._portaudio", lambda: pytest.fail("a test tried to open the microphone"))
 
 
 @pytest.fixture
@@ -45,46 +45,46 @@ def short(tmp_path_factory):
 class TestPermission:
     def test_the_microphone_stays_off_until_it_is_allowed(self, service, tmp_path):
         with pytest.raises(MicrophoneOff, match=r"allowed = true"):
-            service.listen(tmp_path / "x.stemsight")
-        assert not (tmp_path / "x.stemsight").exists()
+            service.listen(tmp_path / "x.eardaw")
+        assert not (tmp_path / "x.eardaw").exists()
 
     def test_nobody_can_get_around_it_by_bringing_their_own(self, service, tmp_path):
-        from stemsight.live.microphone import Microphone
+        from eardaw.live.microphone import Microphone
 
         mic = Microphone.__new__(Microphone)
         with pytest.raises(MicrophoneOff):
-            service.listen(tmp_path / "x.stemsight", source=mic)
+            service.listen(tmp_path / "x.eardaw", source=mic)
 
     def test_a_broken_settings_file_is_no_permission(self, service, tmp_path):
         settings_path().write_text("[microphone]\nallowed = yes\n")
         with pytest.raises(SettingsError):
-            service.listen(tmp_path / "x.stemsight")
+            service.listen(tmp_path / "x.eardaw")
 
     def test_the_limit_from_the_settings_cannot_be_raised_by_a_caller(self, service, tmp_path):
         allow_microphone()
         with pytest.raises(MicrophoneOff, match="30 minutes"):
-            service.listen(tmp_path / "x.stemsight", live=LiveOptions(max_minutes=31))
+            service.listen(tmp_path / "x.eardaw", live=LiveOptions(max_minutes=31))
         with pytest.raises(MicrophoneOff, match="30 minutes"):
-            service.listen(tmp_path / "x.stemsight", live=LiveOptions(max_minutes=None))
+            service.listen(tmp_path / "x.eardaw", live=LiveOptions(max_minutes=None))
 
     def test_a_program_without_a_person_cannot_turn_it_on(self, tmp_path):
-        r = run("listen", "-o", tmp_path / "x.stemsight", "--no-speech")
+        r = run("listen", "-o", tmp_path / "x.eardaw", "--no-speech")
         assert r.exit_code == 2 and "allowed = true" in r.stderr and str(settings_path()) in r.stderr
         assert not settings_path().exists(), "asking must not create the file"
 
     def test_a_person_is_asked_once(self, tmp_path, monkeypatch):
-        monkeypatch.setattr("stemsight.cli._someone_is_there", lambda: True)
-        assert run("listen", "-o", tmp_path / "x.stemsight", "--no-speech", input="n\n").exit_code == 1
+        monkeypatch.setattr("eardaw.cli._someone_is_there", lambda: True)
+        assert run("listen", "-o", tmp_path / "x.eardaw", "--no-speech", input="n\n").exit_code == 1
         assert not settings_path().exists()
 
     def test_yes_downloads_models_but_never_allows_the_microphone(self, tmp_path):
-        r = run("listen", "-o", tmp_path / "x.stemsight", "--no-speech", "--yes")
+        r = run("listen", "-o", tmp_path / "x.eardaw", "--no-speech", "--yes")
         assert r.exit_code == 2 and not settings_path().exists()
 
 
 class TestCommandLine:
     def test_a_simulated_recording_becomes_a_project(self, short, tmp_path):
-        out = tmp_path / "x.stemsight"
+        out = tmp_path / "x.eardaw"
         r = run("listen", "--simulate", short, "-o", out, "--no-speech")
         assert r.exit_code == 0, r.output
         project = ProjectReader(out)
@@ -93,18 +93,18 @@ class TestCommandLine:
         assert run("verify", out).exit_code == 0
 
     def test_json(self, short, tmp_path):
-        r = run("listen", "--simulate", short, "-o", tmp_path / "x.stemsight", "--no-speech", "--json", "--quiet")
+        r = run("listen", "--simulate", short, "-o", tmp_path / "x.eardaw", "--no-speech", "--json", "--quiet")
         facts = json.loads(r.stdout)
         assert facts["gaps"] == 0 and facts["duration_sec"] == 6 and facts["window_sec"]["n"] >= 1
 
     def test_it_never_replaces_a_project_unasked(self, short, tmp_path):
-        out = tmp_path / "x.stemsight"
+        out = tmp_path / "x.eardaw"
         out.mkdir()
         assert "already exists" in run("listen", "--simulate", short, "-o", out, "--no-speech").stderr
         assert "will not be replaced" in run("listen", "--simulate", short, "-o", out, "--no-speech", "--force").stderr
 
     def test_ctrl_c_stops_the_recording_and_still_finishes_it(self, tmp_path):
-        path, out = tmp_path / "long.wav", tmp_path / "x.stemsight"
+        path, out = tmp_path / "long.wav", tmp_path / "x.eardaw"
         sf.write(path, song(120, sfx_at=None, repeats=8).audio.T, SR, subtype="FLOAT")
         p = started(path, out)
         wait_for(out, 4 * SR)
@@ -116,7 +116,7 @@ class TestCommandLine:
         assert log(out)[-1]["stopped_by"] == "user"
 
     def test_a_killed_recording_keeps_its_sound(self, tmp_path):
-        path, out = tmp_path / "long.wav", tmp_path / "x.stemsight"
+        path, out = tmp_path / "long.wav", tmp_path / "x.eardaw"
         x = song(120, sfx_at=None, repeats=8).audio
         sf.write(path, x.T, SR, subtype="FLOAT")
         p = started(path, out)
@@ -131,8 +131,8 @@ class TestCommandLine:
 
 
 def started(path, out):
-    env = {**os.environ, "STEMSIGHT_OFFLINE": "1"}
-    return subprocess.Popen([sys.executable, "-m", "stemsight", "listen", "--simulate", str(path), "-o", str(out), "--no-speech", "--quiet"], env=env, stderr=subprocess.PIPE, text=True)
+    env = {**os.environ, "EARDAW_OFFLINE": "1"}
+    return subprocess.Popen([sys.executable, "-m", "eardaw", "listen", "--simulate", str(path), "-o", str(out), "--no-speech", "--quiet"], env=env, stderr=subprocess.PIPE, text=True)
 
 
 def wait_for(out, frames):
@@ -151,7 +151,7 @@ class TestService:
         told = []
         service.subscribe(told.append)
         x = song(120, sfx_at=None).audio[:, : 2 * SR]
-        from stemsight.engine.offline import Options
+        from eardaw.engine.offline import Options
 
         project = service.listen(options=Options(speech=False), source=Simulated(x, SR, speed=2))
         assert project.root.parent.resolve() == tmp_path.resolve() and project.root.name.startswith("recording-")
@@ -159,9 +159,9 @@ class TestService:
         assert service.session is None
 
     def test_a_failed_start_brings_the_old_project_back(self, service, tmp_path):
-        from stemsight.engine.offline import Options
+        from eardaw.engine.offline import Options
 
-        out = tmp_path / "x.stemsight"
+        out = tmp_path / "x.eardaw"
         x = song(120, sfx_at=None).audio[:, :SR]
         service.listen(out, Options(speech=False), source=Simulated(x, SR, speed=4))
         kept = (out / "scene.json").read_bytes()
@@ -172,7 +172,7 @@ class TestService:
 
         with pytest.raises(OSError, match="unplugged"):
             service.listen(out, Options(speech=False), source=Dead(x, SR), overwrite=True)
-        assert (out / "scene.json").read_bytes() == kept and [p.name for p in tmp_path.iterdir() if "x.stemsight" in p.name] == ["x.stemsight"]
+        assert (out / "scene.json").read_bytes() == kept and [p.name for p in tmp_path.iterdir() if "x.eardaw" in p.name] == ["x.eardaw"]
         with pytest.raises(BundleError, match="already exists"):
             service.listen(out, source=Simulated(x, SR))
 
@@ -194,7 +194,7 @@ class TestVoiceCommands:
         needs_speech_models()
 
     def go(self, tmp_path, x, **options):
-        root = tmp_path / "x.stemsight"
+        root = tmp_path / "x.eardaw"
         s, told = record(root, x, speed=1.0, voice_commands=True, **options)
         assert ProjectReader(root).verify() == []
         text = (root / "log.jsonl").read_text("utf-8").lower()
@@ -202,18 +202,18 @@ class TestVoiceCommands:
         return s, [m for m in told if m["type"] == "voice_command"], [e for e in log(root) if e["event"] == "voice_command"]
 
     def test_stop_listening_stops_the_recording(self, tmp_path):
-        s, (m,), (line,) = self.go(tmp_path, talk("Hey StemSight, stop listening."))
+        s, (m,), (line,) = self.go(tmp_path, talk("Okay studio, stop listening."))
         assert s.stopped_by == "voice_command" and s.scene.original.frames < 9 * SR
         assert m["accepted"] and m["action"] == "stop" and m["content_trust"] == "untrusted" and line["by"] == "wake_phrase"
 
     def test_the_same_words_inside_music_do_nothing(self, tmp_path):
-        x = talk("Hey StemSight, stop listening.", after=5, music=0.35)
+        x = talk("Okay studio, stop listening.", after=5, music=0.35)
         s, told, _ = self.go(tmp_path, x)
         assert s.stopped_by != "voice_command" and s.scene.original.frames == x.shape[1]
         assert all(not m["accepted"] and m["text"] is None for m in told)
 
     def test_the_same_words_from_a_file_do_nothing(self, tmp_path):
-        x = talk("Hey StemSight, stop listening.", after=4)
+        x = talk("Okay studio, stop listening.", after=4)
         s, (m,), _ = self.go(tmp_path, x, kind="file")
         assert s.scene.original.frames == x.shape[1] and m["reason"] == "not_a_microphone"
 
@@ -223,12 +223,12 @@ class TestVoiceCommands:
         assert told == [] and lines == [] and s.scene.original.frames == x.shape[1]
 
     def test_without_the_wake_model_the_enter_key_works(self, tmp_path, monkeypatch):
-        from stemsight.plugins import PluginUnavailable
+        from eardaw.plugins import PluginUnavailable
 
         def missing(*a):
             raise PluginUnavailable("the wake phrase needs sherpa-onnx")
 
-        monkeypatch.setattr("stemsight.live.session.WakeWord", missing)
+        monkeypatch.setattr("eardaw.live.session.WakeWord", missing)
 
         def press(s, told):
             real = s._on_audio

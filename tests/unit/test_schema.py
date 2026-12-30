@@ -6,7 +6,7 @@ import pytest
 from jsonschema import Draft202012Validator
 from pydantic import ValidationError
 
-from stemsight.schema import (
+from eardaw.schema import (
     ChordEvent,
     DrumEvent,
     NoteEvent,
@@ -78,6 +78,6 @@ def test_unknown_fields_are_rejected():
 
 @pytest.mark.parametrize("name", ["scene", "critique", "revision"])
 def test_every_schema_has_a_permanent_name_that_needs_no_domain(name):
-    schema = json.loads(resources.files("stemsight.schema").joinpath(f"{name}.schema.json").read_text("utf-8"))
-    assert schema["$id"] == f"urn:stemsight:schema:{name}:{Scene.model_fields['schema_version'].default}"
+    schema = json.loads(resources.files("eardaw.schema").joinpath(f"{name}.schema.json").read_text("utf-8"))
+    assert schema["$id"] == f"urn:eardaw:schema:{name}:{Scene.model_fields['schema_version'].default}"
     Draft202012Validator.check_schema(schema)

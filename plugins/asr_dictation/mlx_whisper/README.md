@@ -4,11 +4,11 @@ Turns speech and singing into words with OpenAI's Whisper large-v3-turbo on the 
 computer. `--quality deep` prefers it over [faster_whisper](../faster_whisper/README.md).
 
 ```bash
-pip install 'stemsight[asr-mlx]'
-stemsight analyze talk.wav --quality deep
+pip install 'eardaw[asr-mlx]'
+eardaw analyze talk.wav --quality deep
 ```
 
-**Needs** a Mac with Apple Silicon and a 1.6 GB model, which StemSight downloads after asking.
+**Needs** a Mac with Apple Silicon and a 1.6 GB model, which EarDAW downloads after asking.
 
 **Speed.** On an Apple M6 it transcribed 46 seconds of speech in 3.9 s, about 11 times faster than the same model on the CPU.
 Other programs were busy during that test.

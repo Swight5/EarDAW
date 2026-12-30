@@ -1,9 +1,9 @@
-"""Measures how accurate and how fast StemSight is. The tables in docs/MEASUREMENTS.md come from here.
+"""Measures how accurate and how fast EarDAW is. The tables in docs/MEASUREMENTS.md come from here.
 
     uv run python tools/measure.py PART...        parts: beats drums rooms songs planted demo speech passes live real
 
 All parts but `real` use sound that is made here, so the right answer is known. `real` downloads three Creative Commons
-songs, 5 MB in all, through librosa. Parts that use `deep` need its models: run `stemsight analyze` with `--quality deep` once.
+songs, 5 MB in all, through librosa. Parts that use `deep` need its models: run `eardaw analyze` with `--quality deep` once.
 """
 
 from __future__ import annotations
@@ -46,7 +46,7 @@ def table(*rows: tuple[object, ...]) -> None:
 
 
 def _beats(bpm: int) -> tuple[float, float]:
-    from stemsight.dsp.rhythm import build_grid, track_beats_dsp
+    from eardaw.dsp.rhythm import build_grid, track_beats_dsp
 
     x, truth = click_track(bpm, 14)
     track = track_beats_dsp(x, SR)
@@ -64,7 +64,7 @@ def beats() -> None:
 
 
 def _kit(seed: int) -> tuple[float, dict[str, float]]:
-    from stemsight.dsp.drums import classify_drums
+    from eardaw.dsp.drums import classify_drums
 
     x, truth = drum_pattern(random_kit(seed), 80 + 7 * (seed % 11), 4, seed=seed)
     got = [(h.time, h.drum) for h in classify_drums(x, SR)]
@@ -84,7 +84,7 @@ def drums() -> None:
 
 
 def _room(job: tuple[float, int, int | None]) -> float | None:
-    from stemsight.dsp.fx import rt60
+    from eardaw.dsp.fx import rt60
     from tests.unit.test_fx import hits_in_a_room
 
     seconds, seed, noise_db = job
@@ -107,8 +107,8 @@ def rooms() -> None:
 
 
 def _analyze(x: np.ndarray, quality: str, speech: bool = False):
-    from stemsight.engine.offline import Options, analyze_audio
-    from stemsight.plugins.registry import discover
+    from eardaw.engine.offline import Options, analyze_audio
+    from eardaw.plugins.registry import discover
 
     a = analyze_audio(x, SR, Options(speech=speech, quality=quality), discover(entry_points=False, user_dir=None))  # type: ignore[arg-type]
     assert a.scene.residual_audit.null_test.passed
@@ -162,8 +162,8 @@ def planted() -> None:
 
 
 def _demo(quality: str) -> tuple[object, ...]:
-    from stemsight.audit.critique import critique
-    from stemsight.demo import build
+    from eardaw.audit.critique import critique
+    from eardaw.demo import build
 
     warnings.simplefilter("ignore")
     played = build()
@@ -193,7 +193,7 @@ def _demo(quality: str) -> tuple[object, ...]:
 
 
 def demo() -> None:
-    """The song of `stemsight demo`, analyzed from its mix alone, against what was played. The bass is moved to the kick from 27.7 to 46.2 s."""
+    """The song of `eardaw demo`, analyzed from its mix alone, against what was played. The bass is moved to the kick from 27.7 to 46.2 s."""
     with ProcessPoolExecutor(len(MODES)) as pool:
         table(("Mode", "BPM (104)", "Chords right", "Kick F1", "Snare F1", "Hi-hat F1", "Bass notes F1", "Words wrong", "Effects reported", "Mix faults"), *pool.map(_demo, MODES))
 
@@ -210,10 +210,10 @@ def _word_errors(truth: str, heard: str) -> tuple[int, int]:
 
 def speech() -> None:
     """Speed and word errors of every recognizer that is ready here, on clear synthetic speech. Needs macOS for its voice."""
-    from stemsight.ingest import load_audio
-    from stemsight.models.weights import default_cache, is_cached
-    from stemsight.plugins import AudioBuffer, PluginContext, can_run
-    from stemsight.plugins.registry import discover
+    from eardaw.ingest import load_audio
+    from eardaw.models.weights import default_cache, is_cached
+    from eardaw.plugins import AudioBuffer, PluginContext, can_run
+    from eardaw.plugins.registry import discover
 
     with tempfile.TemporaryDirectory() as folder:
         subprocess.run(["say", "-v", "Samantha", "-o", f"{folder}/story.aiff", " ".join(STORY.split())], check=True)
@@ -254,10 +254,10 @@ def _spread(values: list[float], digits: int = 2) -> tuple[str, str, str]:
 
 def passes() -> None:
     """How long one window of live listening takes, after every model has been opened and used once. Needs macOS for its voice."""
-    from stemsight.engine.offline import Options
-    from stemsight.live.draft import Drafter
-    from stemsight.live.refine import Refiner
-    from stemsight.plugins.registry import discover
+    from eardaw.engine.offline import Options
+    from eardaw.live.draft import Drafter
+    from eardaw.live.refine import Refiner
+    from eardaw.plugins.registry import discover
 
     registry = discover(entry_points=False, user_dir=None)
     _, x = _talking_song(5)
@@ -284,10 +284,10 @@ def live() -> None:
     """A song of 40 s played into the live path in real time, next to the same song analyzed as a file. Needs macOS for its voice."""
     import json
 
-    from stemsight.engine.offline import Options
-    from stemsight.live.session import LiveSession
-    from stemsight.live.simulate import Simulated
-    from stemsight.plugins.registry import discover
+    from eardaw.engine.offline import Options
+    from eardaw.live.session import LiveSession
+    from eardaw.live.simulate import Simulated
+    from eardaw.plugins.registry import discover
 
     s, x = _talking_song(5)
     speed: list[tuple[object, ...]] = [("Mode", "Drafts after", "Live words after", "One window of Pass B", "Furthest behind", "Done after the end", "Lost", "Null test")]
@@ -305,7 +305,7 @@ def live() -> None:
     for quality in MODES:
         with tempfile.TemporaryDirectory() as folder:
             source = Simulated(x, SR, kind="microphone")
-            session = LiveSession(source, Path(folder) / "live.stemsight", Options(quality=quality), registry=discover(entry_points=False, user_dir=None), entry_point="measure")  # type: ignore[arg-type]
+            session = LiveSession(source, Path(folder) / "live.eardaw", Options(quality=quality), registry=discover(entry_points=False, user_dir=None), entry_point="measure")  # type: ignore[arg-type]
             project = session.run()
             log = [json.loads(line) for line in (project.root / "log.jsonl").read_text("utf-8").splitlines()]
             facts, windows = log[-1], [d for d in log if d["event"] == "window_refined"]
@@ -323,8 +323,8 @@ def real() -> None:
     """Whole songs, from the file to the saved project. There is no right answer to compare with, only the accounting."""
     import librosa
 
-    from stemsight.engine.offline import Options
-    from stemsight.service import SceneService
+    from eardaw.engine.offline import Options
+    from eardaw.service import SceneService
 
     rows: list[tuple[object, ...]] = [("Song", "Mode", "Took", "Tempo", "Residual", "Explained", "Null test", "Found", "Mix faults")]
     for name in ("choice", "vibeace", "fishin"):
@@ -332,7 +332,7 @@ def real() -> None:
         for quality in MODES:
             with tempfile.TemporaryDirectory() as folder:
                 begin = time.perf_counter()
-                project = SceneService().analyze(file, Path(folder) / "song.stemsight", Options(quality=quality))
+                project = SceneService().analyze(file, Path(folder) / "song.eardaw", Options(quality=quality))
                 took = time.perf_counter() - begin
                 scene, report = project.scene, project.critique
                 count = Counter(e.type for t in scene.tracks for e in t.events)

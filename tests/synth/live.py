@@ -7,13 +7,13 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from stemsight.engine.offline import Options
-from stemsight.live.session import LiveOptions, LiveSession
-from stemsight.live.simulate import Simulated
-from stemsight.models.weights import default_cache
-from stemsight.plugins import PluginContext
-from stemsight.plugins.base import can_run
-from stemsight.plugins.registry import discover
+from eardaw.engine.offline import Options
+from eardaw.live.session import LiveOptions, LiveSession
+from eardaw.live.simulate import Simulated
+from eardaw.models.weights import default_cache
+from eardaw.plugins import PluginContext
+from eardaw.plugins.base import can_run
+from eardaw.plugins.registry import discover
 
 REGISTRY = None
 

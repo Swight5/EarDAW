@@ -1,26 +1,26 @@
 name: Something is broken
-description: A crash, a wrong result, or a sound that StemSight misheard
+description: A crash, a wrong result, or a sound that EarDAW misheard
 labels: [bug]
 body:
   - type: textarea
     id: what
     attributes:
       label: What happened, and what did you expect?
-      placeholder: "`stemsight analyze` found 90 BPM. The song has 180."
+      placeholder: "`eardaw analyze` found 90 BPM. The song has 180."
     validations:
       required: true
   - type: textarea
     id: steps
     attributes:
       label: How can we see it ourselves?
-      description: The commands you ran. If `stemsight demo` shows the problem too, say so, because then everybody can reproduce it.
+      description: The commands you ran. If `eardaw demo` shows the problem too, say so, because then everybody can reproduce it.
       render: shell
     validations:
       required: true
   - type: textarea
     id: doctor
     attributes:
-      label: What does `stemsight doctor` say?
+      label: What does `eardaw doctor` say?
       description: It shows your versions and what is installed. Remove your user name if it appears in a path.
       render: text
     validations:

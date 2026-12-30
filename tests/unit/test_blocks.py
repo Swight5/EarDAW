@@ -2,7 +2,7 @@ import librosa
 import numpy as np
 import pytest
 
-from stemsight.dsp.blocks import band_power
+from eardaw.dsp.blocks import band_power
 
 
 @pytest.mark.filterwarnings("ignore:n_fft")  # from the reference below

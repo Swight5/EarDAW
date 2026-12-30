@@ -7,15 +7,15 @@ import numpy as np
 import pytest
 import soundfile as sf
 
-from stemsight.plugins.testing import sample_analysis
-from stemsight.project import ProjectReader, save_project
-from stemsight.render.peaks import BUCKET, peaks
-from stemsight.render.stream import WavView
+from eardaw.plugins.testing import sample_analysis
+from eardaw.project import ProjectReader, save_project
+from eardaw.render.peaks import BUCKET, peaks
+from eardaw.render.stream import WavView
 
 
 @pytest.fixture(scope="module")
 def project(tmp_path_factory):
-    return save_project(sample_analysis(), tmp_path_factory.mktemp("p") / "song.stemsight")
+    return save_project(sample_analysis(), tmp_path_factory.mktemp("p") / "song.eardaw")
 
 
 @pytest.mark.parametrize("track", [None, "drums", "residual"])

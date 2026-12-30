@@ -1,8 +1,8 @@
-# Maintaining StemSight
+# Maintaining EarDAW
 
 | Maintainer | Looks after |
 |---|---|
-| [@GITHUB_USERNAME](https://github.com/GITHUB_USERNAME) | Everything |
+| [@Swight5](https://github.com/Swight5) | Everything |
 
 Do you want to be on this list? Two or three good pull requests and some kind reviews are enough to ask.
 

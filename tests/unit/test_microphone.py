@@ -5,8 +5,8 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from stemsight.live import microphone
-from stemsight.live.microphone import Microphone, MicrophoneError
+from eardaw.live import microphone
+from eardaw.live.microphone import Microphone, MicrophoneError
 
 
 class Stream:

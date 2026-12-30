@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from stemsight.dsp.loudness import (
+from eardaw.dsp.loudness import (
     crest_db,
     integrated_lufs,
     loudness_range,

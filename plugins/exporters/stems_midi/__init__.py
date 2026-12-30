@@ -4,12 +4,12 @@ import json
 
 import numpy as np
 
-from stemsight.audit.residual import TOLERANCE
-from stemsight.dsp.grid import grid_of
-from stemsight.plugins import ExporterPlugin
-from stemsight.project.bundle import sha256_file
-from stemsight.project.midi import write_midi
-from stemsight.render.stream import BLOCK, WavView
+from eardaw.audit.residual import TOLERANCE
+from eardaw.dsp.grid import grid_of
+from eardaw.plugins import ExporterPlugin
+from eardaw.project.bundle import sha256_file
+from eardaw.project.midi import write_midi
+from eardaw.render.stream import BLOCK, WavView
 
 
 class StemsMidi(ExporterPlugin):
@@ -39,7 +39,7 @@ class StemsMidi(ExporterPlugin):
 
         meta = scene.meta
         manifest = {
-            "made_by": "StemSight stems_midi", "project_id": scene.project_id, "revision_id": meta.revision_id, "status": meta.refinement_status,
+            "made_by": "EarDAW stems_midi", "project_id": scene.project_id, "revision_id": meta.revision_id, "status": meta.refinement_status,
             "sample_rate": meta.sample_rate, "duration_samples": meta.duration_samples, "duration_sec": meta.duration_sec,
             "bpm": meta.bpm, "time_signature": meta.time_signature and f"{meta.time_signature.numerator}/{meta.time_signature.denominator}",
             "key": meta.key and f"{meta.key.tonic} {meta.key.mode}",

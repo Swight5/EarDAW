@@ -3,7 +3,7 @@
 Writes notes, bends, drum hits and chord names as MIDI: one file with every track, and one file per track.
 
 ```bash
-stemsight export song.stemsight --format midi_bundle -o midi
+eardaw export song.eardaw --format midi_bundle -o midi
 ```
 
 - **Timing is real.** Notes stay where they were played. The tempo map follows the detected beats, so bar lines in your DAW match

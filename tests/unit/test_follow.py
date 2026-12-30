@@ -4,17 +4,17 @@ import json
 
 import pytest
 
-from stemsight.folders import Folders
-from stemsight.plugins.testing import sample_analysis
-from stemsight.project import save_project
-from stemsight.project.follow import Follower, frame
-from stemsight.service import SceneService
+from eardaw.folders import Folders
+from eardaw.plugins.testing import sample_analysis
+from eardaw.project import save_project
+from eardaw.project.follow import Follower, frame
+from eardaw.service import SceneService
 
 
 @pytest.fixture
 def place(tmp_path):
-    save_project(sample_analysis(), tmp_path / "song.stemsight")
-    return tmp_path / "song.stemsight"
+    save_project(sample_analysis(), tmp_path / "song.eardaw")
+    return tmp_path / "song.eardaw"
 
 
 def grow(root, revision, changes=(), status="refining", **meta):

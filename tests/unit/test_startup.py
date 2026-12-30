@@ -1,4 +1,4 @@
-"""`stemsight --help` and `stemsight show` are called often, so they must not load the signal-processing stack."""
+"""`eardaw --help` and `eardaw show` are called often, so they must not load the signal-processing stack."""
 
 import subprocess
 import sys
@@ -11,8 +11,8 @@ HEAVY = ("scipy.io", "scipy.signal", "scipy.stats", "scipy.ndimage", "librosa", 
 @pytest.mark.parametrize(
     "code",
     [
-        "from stemsight.plugins.registry import discover; assert not discover(entry_points=False, user_dir=None).problems",
-        "import stemsight.cli, stemsight.service, stemsight.views, stemsight.project",
+        "from eardaw.plugins.registry import discover; assert not discover(entry_points=False, user_dir=None).problems",
+        "import eardaw.cli, eardaw.service, eardaw.views, eardaw.project",
     ],
 )
 def test_nothing_heavy_is_loaded_before_it_is_needed(code):

@@ -2,7 +2,7 @@
 # requires-python = ">=3.11,<3.14"
 # dependencies = ["torch>=2.6", "onnx>=1.17", "onnxscript>=0.3", "onnxruntime>=1.20", "librosa>=0.11", "numpy>=2"]
 # ///
-"""Converts the PANNs MobileNetV2 sound tagger to the small ONNX file StemSight ships. Maintainers only.
+"""Converts the PANNs MobileNetV2 sound tagger to the small ONNX file EarDAW ships. Maintainers only.
 
     uv run tools/export_panns.py MobileNetV2_mAP=0.383.pth class_labels_indices.csv
 
@@ -31,7 +31,7 @@ from onnx import TensorProto, helper, numpy_helper
 from torch import nn
 
 SHA256 = "22437af9eb5ed1854b5ad285b4a17d5fc566f1a3b23df40db5541f5705ca340f"
-OUT = Path(__file__).parents[1] / "src/stemsight/models/data"
+OUT = Path(__file__).parents[1] / "src/eardaw/models/data"
 
 
 def load_checkpoint(path: Path) -> dict[str, torch.Tensor]:
@@ -137,7 +137,7 @@ def main(checkpoint: str, labels: str) -> None:
         model = onnx.load(str(raw))
     halve(model)
     forget_the_computer(model)
-    model.doc_string = "PANNs MobileNetV2 (Kong et al., CC BY 4.0), converted to ONNX with 16-bit weights for StemSight."
+    model.doc_string = "PANNs MobileNetV2 (Kong et al., CC BY 4.0), converted to ONNX with 16-bit weights for EarDAW."
     onnx.checker.check_model(model)
     onnx.save(model, str(OUT / "panns_mobilenetv2.onnx"))
 

@@ -1,10 +1,10 @@
 import numpy as np
 import pytest
 
-from stemsight.engine.naming import Namer
-from stemsight.plugins import ClassifierPlugin, PluginContext, TagSpan
-from stemsight.plugins.registry import PluginEntry, Registry
-from stemsight.schema import Tag
+from eardaw.engine.naming import Namer
+from eardaw.plugins import ClassifierPlugin, PluginContext, TagSpan
+from eardaw.plugins.registry import PluginEntry, Registry
+from eardaw.schema import Tag
 
 
 @pytest.fixture

@@ -3,9 +3,9 @@
 import numpy as np
 import pytest
 
-from stemsight.live.dictation import Dictation, Ear, agreed
-from stemsight.plugins import AudioBuffer, TranscriptSegment, WordSpan
-from stemsight.schema import SpeechEvent
+from eardaw.live.dictation import Dictation, Ear, agreed
+from eardaw.plugins import AudioBuffer, TranscriptSegment, WordSpan
+from eardaw.schema import SpeechEvent
 from tests.synth.audio import SR
 from tests.synth.speech import speech_at
 

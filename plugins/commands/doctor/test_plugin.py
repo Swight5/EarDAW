@@ -3,10 +3,10 @@ import sys
 
 import pytest
 
-from stemsight.plugins import Availability
-from stemsight.plugins.registry import PluginProblem, discover
-from stemsight.plugins.testing import CommandContract, load_plugin
-from stemsight.service import SceneService
+from eardaw.plugins import Availability
+from eardaw.plugins.registry import PluginProblem, discover
+from eardaw.plugins.testing import CommandContract, load_plugin
+from eardaw.service import SceneService
 
 
 class TestPlugin(CommandContract):
@@ -19,21 +19,21 @@ class TestPlugin(CommandContract):
     def test_it_reports_what_works_and_what_is_missing(self, plugin, service, capsys):
         assert plugin.run([], service, service.context()) == 0
         text = capsys.readouterr().out
-        assert text.startswith("StemSight ") and "Python 3." in text
+        assert text.startswith("EarDAW ") and "Python 3." in text
         assert "ok       fast analysis" in text and "not downloaded" in text and "whisper-base-ct2" in text
         assert "license not stated" in text, "people should know before they download"
 
     def test_it_says_whether_m4a_files_can_be_read(self, plugin, service, capsys, monkeypatch):
-        monkeypatch.setattr("stemsight.ingest.files.converters", lambda: ["afconvert", "ffmpeg"])
+        monkeypatch.setattr("eardaw.ingest.files.converters", lambda: ["afconvert", "ffmpeg"])
         plugin.run([], service, service.context())
         assert "ok       M4A and video   through afconvert" in capsys.readouterr().out
-        monkeypatch.setattr("stemsight.ingest.files.converters", lambda: [])
+        monkeypatch.setattr("eardaw.ingest.files.converters", lambda: [])
         assert plugin.run([], service, service.context()) == 0, "WAV, FLAC, OGG and MP3 still work"
-        assert "missing  M4A and video   install ffmpeg, or run: pip install 'stemsight[media]'" in capsys.readouterr().out
+        assert "missing  M4A and video   install ffmpeg, or run: pip install 'eardaw[media]'" in capsys.readouterr().out
 
     def test_it_says_which_part_of_the_deep_analysis_runs_where(self, plugin, service, capsys, monkeypatch):
         """Only the separation uses the GPU. The beat tracker always runs on the CPU."""
-        monkeypatch.setattr("stemsight.engine.offline.devices", lambda: ["cuda", "cpu"])
+        monkeypatch.setattr("eardaw.engine.offline.devices", lambda: ["cuda", "cpu"])
         monkeypatch.setattr(sys.modules[type(plugin).__module__], "find_spec", lambda name: object())
         monkeypatch.setattr(service.registry.get("separators", "htdemucs"), "availability", classmethod(lambda cls, ctx: Availability(True)))
         plugin.run([], service, service.context())
@@ -55,12 +55,12 @@ class TestPlugin(CommandContract):
         assert "missing  speech" in (text := capsys.readouterr().out) and "OSError: no driver" in text
 
     def test_it_says_what_agents_may_use(self, plugin, service, capsys, monkeypatch, tmp_path):
-        monkeypatch.setenv("STEMSIGHT_CONFIG", str(tmp_path / "config.toml"))
+        monkeypatch.setenv("EARDAW_CONFIG", str(tmp_path / "config.toml"))
         plugin.run([], service, service.context())
-        assert "~/StemSight" in capsys.readouterr().out
+        assert "~/EarDAW" in capsys.readouterr().out
         (tmp_path / "config.toml").write_text(f'[files]\nfolders = ["{tmp_path}"]\n')
         plugin.run([], service, service.context())
-        assert f"stemsight mcp may use {tmp_path}" in capsys.readouterr().out
+        assert f"eardaw mcp may use {tmp_path}" in capsys.readouterr().out
 
     def test_it_says_which_connectors_work_and_why_others_do_not(self, plugin, service, capsys, monkeypatch, tmp_path):
         monkeypatch.setenv("PATH", str(tmp_path))

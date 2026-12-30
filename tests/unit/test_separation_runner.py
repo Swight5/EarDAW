@@ -1,8 +1,8 @@
 import numpy as np
 import pytest
 
-from stemsight.plugins import AudioBuffer, Availability, PluginUnavailable, ResourceExhausted, SeparatorPlugin
-from stemsight.separation import run_separation
+from eardaw.plugins import AudioBuffer, Availability, PluginUnavailable, ResourceExhausted, SeparatorPlugin
+from eardaw.separation import run_separation
 
 MIX = AudioBuffer((np.random.default_rng(0).standard_normal((2, 5000)) * 0.1).astype(np.float32), 44100)
 

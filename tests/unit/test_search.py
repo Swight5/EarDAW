@@ -2,10 +2,10 @@
 
 import pytest
 
-from stemsight.audit.critique import critique
-from stemsight.plugins.testing import sample_analysis
-from stemsight.schema import Finding
-from stemsight.views.search import search
+from eardaw.audit.critique import critique
+from eardaw.plugins.testing import sample_analysis
+from eardaw.schema import Finding
+from eardaw.views.search import search
 
 
 @pytest.fixture(scope="module")

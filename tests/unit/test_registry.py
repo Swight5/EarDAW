@@ -2,11 +2,11 @@ import textwrap
 
 import pytest
 
-from stemsight.plugins import API_VERSION, KINDS, ExporterPlugin, SeparatorPlugin
-from stemsight.plugins.registry import PluginNotFound, discover
+from eardaw.plugins import API_VERSION, KINDS, ExporterPlugin, SeparatorPlugin
+from eardaw.plugins.registry import PluginNotFound, discover
 
 GOOD = """
-from stemsight.plugins import SeparatorPlugin
+from eardaw.plugins import SeparatorPlugin
 class P(SeparatorPlugin):
     id = "{id}"; version = "1.0"; license = "MIT"; stem_roles = {{"all": "drums"}}; {extra}
     def separate(self, mix, ctx): return {{"all": mix}}
@@ -49,7 +49,7 @@ def test_plugin_can_import_its_own_sibling_module(tmp_path):
         (dict(toml_id="other"), "does not match"),
         (dict(extra='api_version = "99"'), "API version"),
         (dict(code="class P: pass"), "SeparatorPlugin"),
-        (dict(code="from stemsight.plugins import SeparatorPlugin\nclass P(SeparatorPlugin):\n    id='bad'; version='1'; license='MIT'; stem_roles={{}}"), "abstract"),
+        (dict(code="from eardaw.plugins import SeparatorPlugin\nclass P(SeparatorPlugin):\n    id='bad'; version='1'; license='MIT'; stem_roles={{}}"), "abstract"),
     ],
 )
 def test_one_broken_plugin_is_reported_and_the_rest_still_load(tmp_path, kwargs, message):
@@ -78,7 +78,7 @@ def test_duplicate_id_is_an_error_and_never_silently_replaces_the_first(tmp_path
 def test_same_id_in_different_kinds_is_allowed(tmp_path):
     write(tmp_path, "separators", "x")
     write(tmp_path, "exporters", "x", """
-from stemsight.plugins import ExporterPlugin
+from eardaw.plugins import ExporterPlugin
 class P(ExporterPlugin):
     id = "x"; version = "1"; license = "MIT"; format_name = "x"
     def export(self, project, dest, ctx): return []

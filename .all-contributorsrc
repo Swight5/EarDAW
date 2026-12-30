@@ -1,6 +1,6 @@
 {
-  "projectName": "stemsight",
-  "projectOwner": "<GITHUB_USERNAME>",
+  "projectName": "EarDAW",
+  "projectOwner": "Swight5",
   "repoType": "github",
   "repoHost": "https://github.com",
   "files": ["README.md"],
@@ -10,10 +10,10 @@
   "contributorsPerLine": 7,
   "contributors": [
     {
-      "login": "<GITHUB_USERNAME>",
-      "name": "<GITHUB_USERNAME>",
-      "avatar_url": "https://github.com/<GITHUB_USERNAME>.png",
-      "profile": "https://github.com/<GITHUB_USERNAME>",
+      "login": "Swight5",
+      "name": "Swight5",
+      "avatar_url": "https://github.com/Swight5.png",
+      "profile": "https://github.com/Swight5",
       "contributions": ["ideas", "projectManagement", "maintenance"]
     },
     {

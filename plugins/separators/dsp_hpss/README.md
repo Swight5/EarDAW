@@ -4,7 +4,7 @@ Splits a mix into drums, bass and everything else with filters alone. There is n
 gives the same result every time. `--quality fast` uses it, and `deep` falls back to it when no neural separator works.
 
 ```bash
-stemsight analyze song.wav --separator dsp_hpss
+eardaw analyze song.wav --separator dsp_hpss
 ```
 
 **How it works.** Steady sounds draw horizontal lines in a spectrogram and sudden ones vertical lines, so median filters pull

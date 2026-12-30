@@ -5,11 +5,11 @@ import time
 
 import pytest
 
-from stemsight.live.background import Background
-from stemsight.live.session import LiveOptions
-from stemsight.plugins import PluginError
-from stemsight.service import MicrophoneOff
-from stemsight.settings import Settings
+from eardaw.live.background import Background
+from eardaw.live.session import LiveOptions
+from eardaw.plugins import PluginError
+from eardaw.service import MicrophoneOff
+from eardaw.settings import Settings
 
 
 class Service:
@@ -202,7 +202,7 @@ class TestRequests:
         assert got == [None] and b.wait_command(1)["text"] == "for the next one"
 
     def test_a_file_can_play_the_microphone_without_permission(self):
-        """`stemsight ui --simulate`: no microphone is opened, so nobody has to allow one."""
+        """`eardaw ui --simulate`: no microphone is opened, so nobody has to allow one."""
         service = Service(allowed=False)
         b = Background(service)
         assert b.start(live=LIVE, source=object())["device"] == "Mic"

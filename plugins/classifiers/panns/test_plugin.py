@@ -1,7 +1,7 @@
 import numpy as np
 
-from stemsight.plugins import AudioBuffer
-from stemsight.plugins.testing import ClassifierContract, load_plugin
+from eardaw.plugins import AudioBuffer
+from eardaw.plugins.testing import ClassifierContract, load_plugin
 
 
 class TestPlugin(ClassifierContract):

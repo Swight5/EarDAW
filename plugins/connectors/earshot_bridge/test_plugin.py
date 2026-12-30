@@ -9,12 +9,12 @@ from pathlib import Path
 
 import pytest
 
-from stemsight.folders import Folders
-from stemsight.plugins import PluginContext, PluginError, PluginUnavailable
-from stemsight.plugins.registry import discover
-from stemsight.plugins.testing import ConnectorContract, load_plugin, sample_analysis
-from stemsight.project import save_project
-from stemsight.service import SceneService
+from eardaw.folders import Folders
+from eardaw.plugins import PluginContext, PluginError, PluginUnavailable
+from eardaw.plugins.registry import discover
+from eardaw.plugins.testing import ConnectorContract, load_plugin, sample_analysis
+from eardaw.project import save_project
+from eardaw.service import SceneService
 
 # The first lines let the shell start Python from a path with spaces, as pip does it.
 STAND_IN = """#!/bin/sh
@@ -68,7 +68,7 @@ def home(tmp_path, monkeypatch):
         monkeypatch.setenv(key, "secret")
     (tmp_path / "bin").mkdir()
     (tmp_path / "work").mkdir()
-    save_project(sample_analysis(), tmp_path / "work" / "song.stemsight")
+    save_project(sample_analysis(), tmp_path / "work" / "song.eardaw")
     return tmp_path
 
 

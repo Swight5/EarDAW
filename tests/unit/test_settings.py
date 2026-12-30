@@ -1,11 +1,11 @@
 import pytest
 
-from stemsight.settings import Settings, SettingsError, allow_microphone, load, settings_path
+from eardaw.settings import Settings, SettingsError, allow_microphone, load, settings_path
 
 
 @pytest.fixture(autouse=True)
 def home(tmp_path, monkeypatch):
-    monkeypatch.setenv("STEMSIGHT_CONFIG", str(tmp_path / "deep" / "config.toml"))
+    monkeypatch.setenv("EARDAW_CONFIG", str(tmp_path / "deep" / "config.toml"))
     return tmp_path
 
 

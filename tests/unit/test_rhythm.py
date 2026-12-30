@@ -6,8 +6,8 @@ import types
 import numpy as np
 import pytest
 
-from stemsight.dsp.grid import BeatGrid
-from stemsight.dsp.rhythm import (
+from eardaw.dsp.grid import BeatGrid
+from eardaw.dsp.rhythm import (
     BeatTrack,
     beat_network,
     build_grid,

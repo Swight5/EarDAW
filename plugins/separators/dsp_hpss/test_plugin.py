@@ -1,4 +1,4 @@
-from stemsight.plugins.testing import SeparatorContract, load_plugin
+from eardaw.plugins.testing import SeparatorContract, load_plugin
 
 
 class TestPlugin(SeparatorContract):
@@ -8,7 +8,7 @@ class TestPlugin(SeparatorContract):
 def test_drums_bass_and_chords_land_in_the_right_stems(tmp_path):
     import numpy as np
 
-    from stemsight.plugins import AudioBuffer, PluginContext
+    from eardaw.plugins import AudioBuffer, PluginContext
     from tests.synth.audio import song
 
     s = song(sfx_at=None)
@@ -24,8 +24,8 @@ def test_a_kick_leaves_the_bass_and_nothing_is_left_over(tmp_path):
     """A kick is too long to look sudden and too narrow to look broadband, so the low end has its own rule."""
     import numpy as np
 
-    from stemsight.dsp.drums import classify_drums
-    from stemsight.plugins import AudioBuffer, PluginContext
+    from eardaw.dsp.drums import classify_drums
+    from eardaw.plugins import AudioBuffer, PluginContext
     from tests.synth.audio import SR, place, random_kit, song
     from tests.synth.score import macro_f1
 
@@ -52,8 +52,8 @@ def test_a_kick_leaves_the_bass_and_nothing_is_left_over(tmp_path):
 def test_a_recording_cut_off_in_the_middle_of_a_note_does_not_click(tmp_path):
     import numpy as np
 
-    from stemsight.audit.coverage import significant_regions
-    from stemsight.plugins import AudioBuffer, PluginContext
+    from eardaw.audit.coverage import significant_regions
+    from eardaw.plugins import AudioBuffer, PluginContext
 
     t = np.arange(3 * 44100) / 44100
     for hz in (82.4, 440.3, 1318.5):

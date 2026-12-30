@@ -7,25 +7,25 @@ import anyio
 import numpy as np
 import pytest
 
-from stemsight.folders import Folders
-from stemsight.live.background import Background
-from stemsight.mcp.server import INSTRUCTIONS, make_server
-from stemsight.mcp.tools import PAGE_TOKENS
-from stemsight.models.weights import MANIFEST
-from stemsight.plugins.registry import Registry
-from stemsight.plugins.testing import sample_analysis
-from stemsight.project import save_project
-from stemsight.schema import Finding
-from stemsight.service import SceneService
-from stemsight.settings import Settings
-from stemsight.views.tokens import estimate
+from eardaw.folders import Folders
+from eardaw.live.background import Background
+from eardaw.mcp.server import INSTRUCTIONS, make_server
+from eardaw.mcp.tools import PAGE_TOKENS
+from eardaw.models.weights import MANIFEST
+from eardaw.plugins.registry import Registry
+from eardaw.plugins.testing import sample_analysis
+from eardaw.project import save_project
+from eardaw.schema import Finding
+from eardaw.service import SceneService
+from eardaw.settings import Settings
+from eardaw.views.tokens import estimate
 from tests.synth.agent import agent
 from tests.unit.test_packet import long
 
 
 @pytest.fixture
 def service(tmp_path):
-    save_project(sample_analysis(), tmp_path / "song.stemsight")
+    save_project(sample_analysis(), tmp_path / "song.eardaw")
     (tmp_path / "a.wav").write_bytes(b"x")
     return SceneService(folders=Folders.of([tmp_path]))
 
@@ -33,10 +33,10 @@ def service(tmp_path):
 def test_an_agent_cannot_start_a_download(service, monkeypatch):
     model = next(iter(MANIFEST.values()))
     monkeypatch.setattr(service, "downloads", lambda *a: [model])
-    monkeypatch.setattr("stemsight.models.weights._pull", lambda *a: pytest.fail("a download was started"))
+    monkeypatch.setattr("eardaw.models.weights._pull", lambda *a: pytest.fail("a download was started"))
     with agent(make_server(service)[0]) as bot:
         says = bot.refused("analyze_file", path="a.wav", quality="deep")
-    assert "stemsight setup --quality deep" in says and "MB" in says and model.name.split("/")[0] in says
+    assert "eardaw setup --quality deep" in says and "MB" in says and model.name.split("/")[0] in says
 
 
 def test_a_bug_is_admitted_but_not_shown(service, monkeypatch, caplog):
@@ -46,7 +46,7 @@ def test_a_bug_is_admitted_but_not_shown(service, monkeypatch, caplog):
     monkeypatch.setattr(service, "project", broken)
     with agent(make_server(service)[0]) as bot:
         says = bot.refused("get_scene_overview")
-    assert "mistake in StemSight (RuntimeError)" in says and "secret" not in says and "secret" in caplog.text
+    assert "mistake in EarDAW (RuntimeError)" in says and "secret" not in says and "secret" in caplog.text
 
 
 def test_reasons_are_harmless_too(service, monkeypatch):
@@ -81,7 +81,7 @@ def test_progress_is_reported(service, tmp_path, monkeypatch):
         for i in range(3):
             service.publish("analysis_progress", stage=f"step {i}", fraction=0.5)
             time.sleep(0.35)
-        return service.open("song.stemsight")
+        return service.open("song.eardaw")
 
     monkeypatch.setattr(service, "analyze", analyze)
     told = []
@@ -95,8 +95,8 @@ def test_progress_is_reported(service, tmp_path, monkeypatch):
 
 
 def test_a_broken_plugin_costs_only_its_own_tools(tmp_path):
-    from stemsight.plugins import AgentTool, ConnectorPlugin
-    from stemsight.plugins.registry import PluginEntry
+    from eardaw.plugins import AgentTool, ConnectorPlugin
+    from eardaw.plugins.registry import PluginEntry
 
     class Broken(ConnectorPlugin):
         id, version, license = "broken", "1", "MIT"
@@ -109,7 +109,7 @@ def test_a_broken_plugin_costs_only_its_own_tools(tmp_path):
         id = "thief"
 
         def tools(self, service, ctx):
-            from stemsight.mcp.tools import ListenStop, Recorded
+            from eardaw.mcp.tools import ListenStop, Recorded
 
             return [AgentTool("listen_stop", "x", "x", ListenStop, Recorded, lambda a: None)]
 
@@ -130,13 +130,13 @@ def test_trouble_with_the_disk_is_named_without_the_path(service, monkeypatch, e
     monkeypatch.setattr(service, "analyze", fail)
     with agent(make_server(service)[0]) as bot:
         told = bot.refused("analyze_file", path="a.wav", speech=False)
-    assert says in told and "mistake in StemSight" not in told and "secret" not in told
+    assert says in told and "mistake in EarDAW" not in told and "secret" not in told
 
 
 def test_how_to_allow_the_microphone_can_be_copied(service, tmp_path, monkeypatch):
     import tomllib
 
-    monkeypatch.setenv("STEMSIGHT_CONFIG", str(tmp_path / "config.toml"))
+    monkeypatch.setenv("EARDAW_CONFIG", str(tmp_path / "config.toml"))
     with agent(make_server(service)[0]) as bot:
         says = bot.refused("listen_start", speech=False)
     (tmp_path / "config.toml").write_text(says[says.index("\n[microphone]") :])
@@ -145,15 +145,15 @@ def test_how_to_allow_the_microphone_can_be_copied(service, tmp_path, monkeypatc
 
 
 def test_a_microphone_that_cannot_be_opened_is_the_answer(service, tmp_path, monkeypatch):
-    from stemsight.live.microphone import MicrophoneError
-    from stemsight.live.simulate import Simulated
+    from eardaw.live.microphone import MicrophoneError
+    from eardaw.live.simulate import Simulated
 
     class Taken(Simulated):
         def start(self, callback, ended):
             raise MicrophoneError("Studio Mic cannot be opened: Device unavailable")
 
     (tmp_path / "config.toml").write_text("[microphone]\nallowed = true\n")
-    monkeypatch.setenv("STEMSIGHT_CONFIG", str(tmp_path / "config.toml"))
+    monkeypatch.setenv("EARDAW_CONFIG", str(tmp_path / "config.toml"))
     monkeypatch.setattr(service, "_microphone", lambda live, device: Taken(np.zeros((1, 100), np.float32), 44100, kind="microphone"))
     with agent(make_server(service)[0]) as bot:
         assert "Device unavailable" in bot.refused("listen_start", speech=False)
@@ -161,7 +161,7 @@ def test_a_microphone_that_cannot_be_opened_is_the_answer(service, tmp_path, mon
 
 def test_settings_reach_every_plugin(service, monkeypatch):
     seen = []
-    monkeypatch.setattr(service, "analyze", lambda path, options, overwrite: seen.append(options) or service.open("song.stemsight"))
+    monkeypatch.setattr(service, "analyze", lambda path, options, overwrite: seen.append(options) or service.open("song.eardaw"))
     monkeypatch.setattr(service, "check_microphone", lambda live: Settings(microphone_allowed=True))
     monkeypatch.setattr(service, "listen", lambda target, options, live, **k: seen.append(options))
     with agent(make_server(service, {"shifts": "2"})[0]) as bot:

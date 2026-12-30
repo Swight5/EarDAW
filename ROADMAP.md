@@ -1,11 +1,11 @@
 # Roadmap
 
-What StemSight can do today is in the [README](README.md). This page says what comes next. Nothing here has a date, and the order can change with what
-people need. [Tell us](https://github.com/GITHUB_USERNAME/stemsight/issues/new/choose) what you need.
+What EarDAW can do today is in the [README](README.md). This page says what comes next. Nothing here has a date, and the order can change with what
+people need. [Tell us](https://github.com/Swight5/EarDAW/issues/new/choose) what you need.
 
 ## Now: does it work on your computer?
 
-StemSight was built and tested on one kind of computer, a Mac with Apple Silicon.
+EarDAW was built and tested on one kind of computer, a Mac with Apple Silicon.
 
 - Linux, Windows and Intel Macs: run it, report what breaks, fix it
 - A real microphone in a real room. So far, live listening was only tested with a simulated one
@@ -28,5 +28,5 @@ StemSight was built and tested on one kind of computer, a Mac with Apple Silicon
 ## Not planned
 
 - A cloud version. Audio stays on your computer
-- Saying who is speaking. StemSight says how something was said, never by whom
+- Saying who is speaking. EarDAW says how something was said, never by whom
 - Making music or voices. For sound effects there is [Earshot](https://github.com/Leonxlnx/earshot)

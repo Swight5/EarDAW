@@ -3,8 +3,8 @@
 Shows what works on this computer, what is missing and how to get it. It downloads nothing and changes nothing.
 
 ```bash
-stemsight doctor
-stemsight doctor --json
+eardaw doctor
+eardaw doctor --json
 ```
 
 It checks the bundled models, M4A and video support, deep analysis, speech recognition and every plugin. It also lists each model with

@@ -153,7 +153,7 @@ async function get<T>(path: string, signal?: AbortSignal): Promise<T> {
 }
 
 async function post<T>(path: string, body: object = {}): Promise<T> {
-  const headers = { "content-type": "application/json", "x-stemsight": "studio" };
+  const headers = { "content-type": "application/json", "x-eardaw": "studio" };
   return (await answer(await fetch(path, { method: "POST", headers, body: JSON.stringify(body) }))).json() as Promise<T>;
 }
 
